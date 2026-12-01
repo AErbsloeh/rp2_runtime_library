@@ -49,17 +49,11 @@ bool enable_system_power_dual(power_dual_t *config){
     }
     gpio_put(config->pin_en_reg, true);
     gpio_put(config->pin_en_ldo, false);
-    if(config->use_pgd){
-        absolute_time_t t_end = make_timeout_time_ms(4000);
-        while(!gpio_get(config->pin_pgd)){
-            if(time_reached(t_end)){
-                disable_system_power_dual(config);
-                return false;
-            }
-        sleep_ms(1);
-        }
-    } else {
-        sleep_ms(400);
+
+    sleep_ms(400);
+    if (config->use_pgd && gpio_get(config->pin_pgd)){
+        disable_system_power_dual(config);
+        return false;
     }
 
     gpio_put(config->pin_en_ldo, true);
