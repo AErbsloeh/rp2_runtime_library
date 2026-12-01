@@ -43,15 +43,18 @@ bool ad57x4_init(ad57x4_t *config){
     }
     
     ad57x4_reset(config);
-
-    uint16_t data = 0x0000 | config->en_pwr_chnnl;
-    ad57x4_spi_rp2_transmission(config, false, AD57x4_REG_PWR, 0x00, data);
     
-    data = ((config->spi_sdo_disable) ? 0x0001 : 0x0000);
+    uint16_t data = ((config->spi_sdo_disable) ? 0x0001 : 0x0000);
     ad57x4_spi_rp2_transmission(config, false, AD57x4_REG_CNTRL, 0x01, data);
 
     data = 0x0000 | config->range_mode;
     ad57x4_spi_rp2_transmission(config, false, AD57x4_REG_RANGE, AD57x4_ADR_DAC_ALL, data);
+
+    data = config->default_data;
+    ad57x4_spi_rp2_transmission(config, false, AD57x4_REG_DATA, AD57x4_ADR_DAC_ALL, data);
+
+    data = 0x0000 | config->en_pwr_chnnl;
+    ad57x4_spi_rp2_transmission(config, false, AD57x4_REG_PWR, 0x00, data);
 
     config->init_done = true;
     return config->init_done;
