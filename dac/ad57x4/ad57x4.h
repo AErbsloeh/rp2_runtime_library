@@ -36,6 +36,7 @@
 * \param use_gpio_dclr  Boolean for using the data clear line (active low), it is also used for the reset of the device, otherwise the reset is done by the control register
 * \param gpio_num_dclr  GPIO number of the data clear line
 * \param bitwidth   Used data bitwidth of device
+* \param default_data  Default output value of the device, written after power-up (right-aligned like in ad57x4_update_data, so for 12/14 bit devices without shifting)
 */
 typedef struct {
     spi_rp2_t *spi_mod;
@@ -49,6 +50,7 @@ typedef struct {
     uint8_t bitwidth;
     bool spi_sdo_disable;
     bool init_done;
+    uint16_t default_data;
 } ad57x4_t;
 
 
@@ -63,12 +65,14 @@ static ad57x4_t DEVICE_AD57X4_DEFAULT = {
     .en_pwr_chnnl = AD57x4_PWR_DAC0 | AD57x4_PWR_DAC1 | AD57x4_PWR_DAC2 | AD57x4_PWR_DAC3,
     .spi_sdo_disable = true,
     .bitwidth = 16,
+    .default_data = 0x0000,
     .init_done = false
 };
 
 
 // ================================= FUNCTIONS =================================
-/*! \brief Function for initialising the Digital-Analog Converter AD57x4 from Analog Devices (resets the device and writes the power control, control and output range select register)
+/*! \brief Function for initialising the Digital-Analog Converter AD57x4 from Analog Devices 
+* (resets the device and writes the power control, control, output range select register and the default output value)
 * \param config     Struct type for configurating the device
 * \return           Boolean if initialization is done successful
 */

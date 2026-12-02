@@ -44,11 +44,14 @@ bool enable_system_power_single(power_single_t *config){
     if(config->state){
         return true;
     }
+    if(config->wait_ms == 0){
+        return false;
+    }
 
     if(!config->use_pgd){
-        sleep_ms(400);
+        sleep_ms(config->wait_ms);
         gpio_put(config->pin_en, true);
-        sleep_ms(400);
+        sleep_ms(config->wait_ms);
         config->state = true;
         return true;
     }
@@ -83,7 +86,7 @@ bool disable_system_power_single(power_single_t *config){
     }
 
     gpio_put(config->pin_en, false);
-    sleep_ms(100);
+    sleep_ms(config->wait_ms);
 
     config->state = false;
     return config->state;
