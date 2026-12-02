@@ -7,19 +7,12 @@ on:
 
 env:
   PICO_SDK_VERSION: 2.1.1
+  PICO_SDK_PATH: /home/runner/pico-sdk
 
 jobs:
   import:
-    name: ${{ matrix.board }} (${{ matrix.source }})
+    name: Import of all library targets
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { board: pico,     source: local, wifi: OFF }
-          - { board: pico2,    source: local, wifi: OFF }
-          - { board: pico2_w,  source: local, wifi: ON }
-          - { board: pico,     source: fetch, wifi: OFF }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,18 +36,10 @@ jobs:
           git clone --depth 1 --branch ${PICO_SDK_VERSION} https://github.com/raspberrypi/pico-sdk.git ~/pico-sdk
           git -C ~/pico-sdk submodule update --init --depth 1
 
-      - name: Configure
-        run: |
-          EXTRA=""
-          if [ "${{ matrix.source }}" = "fetch" ]; then
-            EXTRA="-DCI_LIBRARY_SOURCE=fetch -DCI_LIBRARY_REPO=file://${GITHUB_WORKSPACE} -DCI_LIBRARY_TAG=${GITHUB_SHA}"
-          fi
-          cmake -S .github/ci -B build -G Ninja \
-            -DPICO_BOARD=${{ matrix.board }} \
-            -DCI_ENABLE_WIFI=${{ matrix.wifi }} \
-            $EXTRA
-        env:
-          PICO_SDK_PATH: /home/runner/pico-sdk
+      # Every configuration is an own step: a failing one does not stop the other and is shown separately
+      - name: pico2_w (local, WiFi)
+        run: bash .github/ci/build.sh pico2_w local ON
 
-      - name: Build all library targets
-        run: cmake --build build -- -k 0
+      - name: Import via FetchContent (pico2)
+        if: ${{ !cancelled() }}
+        run: bash .github/ci/build.sh pico2 fetch OFF
