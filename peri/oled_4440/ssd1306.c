@@ -1,6 +1,5 @@
-#include "peri/oled_4400/ssd1306.h"
-#include "peri/oled_4400/ssd1306_font.h"
-#include <ctype.h>
+#include "peri/oled_4440/ssd1306.h"
+#include "peri/oled_4440/ssd1306_font.h"
 
 
 // ====================== COMMAND DEFINITIONS =======================
@@ -23,7 +22,6 @@
 #define SSD1306_SET_MUX_RATIO       _u(0xA8)
 #define SSD1306_SET_DISP            _u(0xAE)
 #define SSD1306_SET_COM_OUT_DIR     _u(0xC0)
-#define SSD1306_SET_COM_OUT_DIR_FLIP _u(0xC0)
 
 #define SSD1306_SET_DISP_OFFSET     _u(0xD3)
 #define SSD1306_SET_DISP_CLK_DIV    _u(0xD5)
@@ -31,12 +29,10 @@
 #define SSD1306_SET_COM_PIN_CFG     _u(0xDA)
 #define SSD1306_SET_VCOM_DESEL      _u(0xDB)
 
-#define SSD1306_PAGE_HEIGHT         _u(8)
-#define SSD1306_NUM_PAGES           (SSD1306_HEIGHT / SSD1306_PAGE_HEIGHT)
-#define SSD1306_BUF_LEN             (SSD1306_NUM_PAGES * SSD1306_WIDTH)
-
-#define SSD1306_WRITE_MODE         _u(0xFE)
-#define SSD1306_READ_MODE          _u(0xFF)
+// Control byte of an I2C transfer: Co = 0 (only data follows), D/C# selects command (0) or display data (1)
+#define SSD1306_CTRL_CMD_STREAM     _u(0x00)
+#define SSD1306_CTRL_DATA_STREAM    _u(0x40)
+#define SSD1306_CMD_LIST_MAX        32
 
 
 // ======================= INTERNAL HELPER FUNCTIONS =======================
@@ -45,27 +41,28 @@ static inline int ssd1306_abs(int v) {
 }
 
 
-bool ssd1306_write(ssd1306_t* config, uint8_t *data, size_t data_len) {
+static bool ssd1306_write(ssd1306_t* config, uint8_t *data, size_t data_len) {
     return construct_i2c_write_data(config->i2c_mod, SSD1306_I2C_ADR, data, data_len);
 }
 
 
-bool ssd1306_read(ssd1306_t* config, uint8_t *datatx, size_t datatx_len, uint8_t *datarx, size_t datarx_len) {
-    return construct_i2c_read_data(config->i2c_mod, SSD1306_I2C_ADR, datatx, datatx_len, datarx, datarx_len);
+static bool ssd1306_area_valid(const render_area_t* area) {
+    return area->start_col <= area->end_col && area->end_col < SSD1306_WIDTH &&
+           area->start_page <= area->end_page && area->end_page < SSD1306_NUM_PAGES;
 }
 
 
 // ======================= CALLABLE FUNCTIONS =======================
 bool ssd1306_init(ssd1306_t* config) {
+    config->init_done = false;
     if(!config->i2c_mod->init_done) {
         init_i2c_module(config->i2c_mod);
     }
     if(!check_i2c_bus_for_device_specific(config->i2c_mod, SSD1306_I2C_ADR)) {
-        config->init_done = false;
         return false;
     }
 
-    uint8_t cmds[] = {
+    const uint8_t cmds[] = {
         SSD1306_SET_DISP,               // set display off
         /* memory mapping */
         SSD1306_SET_MEM_MODE,           // set memory address mode 0 = horizontal, 1 = vertical, 2 = page
@@ -78,15 +75,12 @@ bool ssd1306_init(ssd1306_t* config) {
         SSD1306_SET_COM_OUT_DIR | 0x08, // set COM (common) output scan direction. Scan from bottom up, COM[N-1] to COM0
         SSD1306_SET_DISP_OFFSET,        // set display offset
         0x00,                           // no offset
-        SSD1306_SET_COM_PIN_CFG,        // set COM (common) pins hardware configuration. Board specific magic number.
-                                        // 0x02 Works for 128x32, 0x12 Possibly works for 128x64. Other options 0x22, 0x32
-        #if ((SSD1306_WIDTH == 128) && (SSD1306_HEIGHT == 32))
-                0x02,
-        #elif ((SSD1306_WIDTH == 128) && (SSD1306_HEIGHT == 64))
-                0x12,
-        #else
-                0x02,
-        #endif
+        SSD1306_SET_COM_PIN_CFG,        // set COM (common) pins hardware configuration
+#if (SSD1306_HEIGHT == 64)
+        0x12,                           // alternative COM pin configuration (128x64)
+#else
+        0x02,                           // sequential COM pin configuration (128x32)
+#endif
         /* timing and driving scheme */
         SSD1306_SET_DISP_CLK_DIV,       // set display clock divide ratio
         0x80,                           // div ratio of 1, standard freq
@@ -102,73 +96,88 @@ bool ssd1306_init(ssd1306_t* config) {
         SSD1306_SET_CHARGE_PUMP,        // set charge pump
         0x14,                           // Vcc internally generated on our board
         SSD1306_SET_SCROLL | 0x00,      // deactivate horizontal scrolling if set. This is necessary as memory writes will corrupt if scrolling was enabled
-        SSD1306_SET_DISP | 0x01, // turn display on
+        SSD1306_SET_DISP | 0x01,        // turn display on
     };
-    ssd1306_send_cmd_list(config, cmds, count_of(cmds));
-
-    config->init_done = true;
+    config->init_done = ssd1306_send_cmd_list(config, cmds, count_of(cmds));
     return config->init_done;
 }
 
 
 uint16_t ssd1306_calculate_render_arena_buflen(render_area_t* area) {
     // calculate how long the flattened buffer will be for a render area
-    return  (area->end_col - area->start_col + 1) * (area->end_page - area->start_page + 1);
+    if(!ssd1306_area_valid(area)) {
+        return 0;
+    }
+    return (uint16_t)((area->end_col - area->start_col + 1) * (area->end_page - area->start_page + 1));
 }
 
 
-void ssd1306_send_cmd(ssd1306_t* config, uint8_t cmd) {
-    // I2C write process expects a control byte followed by data
-    // this "data" can be a command or data to follow up a command
-    // Co = 1, D/C = 0 => the driver expects a command
+bool ssd1306_send_cmd(ssd1306_t* config, uint8_t cmd) {
+    // Co = 1, D/C = 0 => one command byte follows
     uint8_t buf[2] = {0x80, cmd};
-    ssd1306_write(config, buf, sizeof(buf));
+    return ssd1306_write(config, buf, sizeof(buf));
 }
 
 
-void ssd1306_send_cmd_list(ssd1306_t* config, uint8_t *buf, int num) {
-    for (uint32_t i = 0; i < num; i++)
-        ssd1306_send_cmd(config, buf[i]);
+bool ssd1306_send_cmd_list(ssd1306_t* config, const uint8_t *buf, size_t num) {
+    // Command stream: one control byte, then all commands and their parameters (in parts of SSD1306_CMD_LIST_MAX bytes)
+    uint8_t tx[SSD1306_CMD_LIST_MAX + 1];
+    bool ok = true;
+    tx[0] = SSD1306_CTRL_CMD_STREAM;
+    for(size_t pos = 0; pos < num; pos += SSD1306_CMD_LIST_MAX) {
+        size_t len = (num - pos > SSD1306_CMD_LIST_MAX) ? SSD1306_CMD_LIST_MAX : num - pos;
+        for(size_t i = 0; i < len; i++) {
+            tx[i + 1] = buf[pos + i];
+        }
+        ok &= ssd1306_write(config, tx, len + 1);
+    }
+    return ok;
 }
 
 
-void ssd1306_send_buffer(ssd1306_t* config, uint8_t buf[], int buflen) {
-    // in horizontal addressing mode, the column address pointer auto-increments
-    // and then wraps around to the next page, so we can send the entire frame
-    // buffer in one gooooooo!
-    // static buffer sized for the largest possible render area (the whole
-    // display) - avoids malloc/free on every single render call
+bool ssd1306_send_buffer(ssd1306_t* config, const uint8_t buf[], size_t buflen) {
+    // in horizontal addressing mode, the column address pointer auto-increments and then wraps around to the next page,
+    // so the whole area is sent in one transfer. The static buffer has the size of the whole display.
     static uint8_t temp_buf[SSD1306_BUF_LEN + 1];
-
-    temp_buf[0] = 0x40;
-    for (int i = 0; i < buflen; i++) {
-        temp_buf[i + 1] = buf[i];
+    if(buflen == 0 || buflen > SSD1306_BUF_LEN) {
+        return false;
     }
 
-    ssd1306_write(config, temp_buf, buflen + 1);
+    temp_buf[0] = SSD1306_CTRL_DATA_STREAM;
+    for(size_t i = 0; i < buflen; i++) {
+        temp_buf[i + 1] = buf[i];
+    }
+    return ssd1306_write(config, temp_buf, buflen + 1);
 }
 
 
 void ssd1306_set_scroll(ssd1306_t* config, bool on) {
     // configure horizontal scrolling
-    uint8_t cmds[] = {
+    const uint8_t cmds[] = {
         SSD1306_SET_HORIZ_SCROLL | 0x00,
-        0x00, // dummy byte
-        0x00, // start page 0
-        0x00, // time interval
-        0x03, // end page 3 SSD1306_NUM_PAGES ??
-        0x00, // dummy byte
-        0xFF, // dummy byte
+        0x00,                           // dummy byte
+        0x00,                           // start page 0
+        0x00,                           // time interval
+        SSD1306_NUM_PAGES - 1,          // end page
+        0x00,                           // dummy byte
+        0xFF,                           // dummy byte
         SSD1306_SET_SCROLL | (on ? 0x01 : 0) // Start/stop scrolling
     };
-
     ssd1306_send_cmd_list(config, cmds, count_of(cmds));
 }
 
 
-void ssd1306_render(ssd1306_t* config, uint8_t *buf, render_area_t *area) {
-    // update a portion of the display with a ssd1306_render area
-    uint8_t cmds[] = {
+bool ssd1306_render(ssd1306_t* config, const uint8_t *buf, render_area_t *area) {
+    render_area_t full = {0, SSD1306_WIDTH - 1, 0, SSD1306_NUM_PAGES - 1};
+    if(area == NULL) {
+        area = (config->render_area != NULL) ? config->render_area : &full;
+    }
+    uint16_t buflen = ssd1306_calculate_render_arena_buflen(area);
+    if(buflen == 0) {
+        return false;
+    }
+
+    const uint8_t cmds[] = {
         SSD1306_SET_COL_ADDR,
         area->start_col,
         area->end_col,
@@ -176,9 +185,7 @@ void ssd1306_render(ssd1306_t* config, uint8_t *buf, render_area_t *area) {
         area->start_page,
         area->end_page
     };
-
-    ssd1306_send_cmd_list(config, cmds, count_of(cmds));
-    ssd1306_send_buffer(config, buf, ssd1306_calculate_render_arena_buflen(area));
+    return ssd1306_send_cmd_list(config, cmds, count_of(cmds)) && ssd1306_send_buffer(config, buf, buflen);
 }
 
 
@@ -186,33 +193,16 @@ void ssd1306_set_pixel(uint8_t* buf, int x, int y, bool on) {
     if (x < 0 || x >= SSD1306_WIDTH || y < 0 || y >= SSD1306_HEIGHT) {
         return;
     }
-
-    // The calculation to determine the correct bit to set depends on which address
-    // mode we are in. This code assumes horizontal
-
-    // The video ram on the SSD1306 is split up in to 8 rows, one bit per pixel.
-    // Each row is 128 long by 8 pixels high, each byte vertically arranged, so byte 0 is x=0, y=0->7,
-    // byte 1 is x = 1, y=0->7 etc
-
-    // This code could be optimised, but is like this for clarity. The compiler
-    // should do a half decent job optimising it anyway.
-
-    const int BytesPerRow = SSD1306_WIDTH ; // x pixels, 1bpp, but each row is 8 pixel high, so (x / 8) * 8
-
-    int byte_idx = (y / 8) * BytesPerRow + x;
-    uint8_t byte = buf[byte_idx];
-
+    // One page holds 8 pixel rows, each byte is one column of a page (bit 0 = top row)
+    int byte_idx = (y / SSD1306_PAGE_HEIGHT) * SSD1306_WIDTH + x;
     if (on)
-        byte |=  1 << (y % 8);
+        buf[byte_idx] |=  (uint8_t)(1u << (y % SSD1306_PAGE_HEIGHT));
     else
-        byte &= ~(1 << (y % 8));
-
-    buf[byte_idx] = byte;
+        buf[byte_idx] &= (uint8_t)~(1u << (y % SSD1306_PAGE_HEIGHT));
 }
 
 
 void ssd1306_draw_line(uint8_t* buf, int x0, int y0, int x1, int y1, bool on) {
-
     int dx =  ssd1306_abs(x1-x0);
     int sx = x0<x1 ? 1 : -1;
     int dy = -ssd1306_abs(y1-y0);
@@ -238,41 +228,23 @@ void ssd1306_draw_line(uint8_t* buf, int x0, int y0, int x1, int y1, bool on) {
 }
 
 
-static int ssd1306_get_font_index(uint8_t ch) {
-    if (ch >= 'A' && ch <='Z') {
-        return  ch - 'A' + 1;
-    }
-    else if (ch >= '0' && ch <='9') {
-        return  ch - '0' + 27;
-    }
-    else return  0; // Not got that char so space.
-}
-
-
 void ssd1306_write_char(uint8_t* buf, int16_t x, int16_t y, uint8_t ch) {
-    if (x > SSD1306_WIDTH - 8 || y > SSD1306_HEIGHT - 8)
-        return;
-
-    // For the moment, only write on Y row boundaries (every 8 vertical pixels)
-    y = y / 8;
-
-    ch = toupper(ch);
-    int idx = ssd1306_get_font_index(ch);
-    int fb_idx = y * 128 + x;
-
-    for (uint32_t i = 0; i < 8; i++) {
-        buf[fb_idx++] = font[idx * 8 + i];
+    if (ch < SSD1306_FONT_FIRST || ch > SSD1306_FONT_LAST) {
+        ch = ' ';
+    }
+    const uint8_t *glyph = ssd1306_font[ch - SSD1306_FONT_FIRST];
+    // The whole 8x8 cell is written (background off), pixels outside the display are cut off
+    for (int col = 0; col < SSD1306_FONT_WIDTH; col++) {
+        for (int row = 0; row < SSD1306_FONT_HEIGHT; row++) {
+            ssd1306_set_pixel(buf, x + col, y + row, (glyph[col] >> row) & 0x01);
+        }
     }
 }
 
 
-void ssd1306_write_string(uint8_t* buf, int16_t x, int16_t y, char* str) {
-    // Cull out any string off the screen
-    if (x > SSD1306_WIDTH - 8 || y > SSD1306_HEIGHT - 8)
-        return;
-
-    while (*str) {
-        ssd1306_write_char(buf, x, y, *str++);
-        x+=8;
+void ssd1306_write_string(uint8_t* buf, int16_t x, int16_t y, const char* str) {
+    while (*str && x < SSD1306_WIDTH) {
+        ssd1306_write_char(buf, x, y, (uint8_t)*str++);
+        x += SSD1306_FONT_WIDTH;
     }
 }
