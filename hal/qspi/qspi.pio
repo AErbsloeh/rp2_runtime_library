@@ -1,0 +1,27 @@
+;
+; Quad-SPI master (SPI mode 0) for the RP2xxx
+;
+; One clock of the bus per loop: OUT writes one group of data pins (IO0 ... IO3, SCK low), IN samples them with the rising edge of SCK.
+; The data pins are a window of consecutive GPIOs (OUT/IN base = lowest data pin), the data bits are sorted by the C code,
+; so the pins IO0 ... IO3 may have any order inside the window. Pins inside the window which are not set to the PIO function
+; (e.g. the chip select line, controlled by the CPU) are not changed. SCK is the side-set pin, it may lie inside the window.
+; The bit count 4 of OUT/IN is replaced by the window width (4 ... 8) when the program is loaded (qspi.c).
+;
+; TX FIFO: number of clocks - 1, followed by the data words (autopull)
+; RX FIFO: sampled data words (autopush) and one word with the remaining bits at the end of each transfer
+;
+
+.pio_version 0
+
+.program qspi
+.side_set 1
+
+.wrap_target
+    pull block          side 0      ; number of clocks - 1
+    out x, 32           side 0
+bitloop:
+    out pins, 4         side 0 [1]  ; SCK low, set the data lines
+    in pins, 4          side 1      ; SCK high, sample the data lines
+    jmp x-- bitloop     side 1
+    push block          side 0      ; remaining bits of the ISR (or an empty word)
+.wrap
