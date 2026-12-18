@@ -12,6 +12,7 @@ Enjoy. If you have questions and suggestions, please create an issue or contact 
 - [x] Processing of DAQ data on core 1
 - [x] RP2-ADC interface
 - [x] SPI interface
+- [x] Quad-SPI master with PIO (`hal/qspi`, single and quad lanes, flash commands like 0x6B / 0xEB / 0x32, data pins in a window of up to 8 GPIOs)
 - [x] I2C interface
 - [x] UART interface
 - [x] USB interface
@@ -20,7 +21,7 @@ Enjoy. If you have questions and suggestions, please create an issue or contact 
 - [x] Timer interrupt
 - [x] Setting of the system clock
 - [x] CRC helper functions
-- [x] Transport layer for USB, WiFi (TCP) and Bluetooth Classic SPP (`hal_transport_usb`, `hal_transport_wifi`, `hal_transport_bt`)
+- [x] Transport layer for USB, WiFi (TCP), Bluetooth Classic SPP and Ethernet with the W5500 (TCP or UDP) (`hal_transport_usb`, `hal_transport_wifi`, `hal_transport_bt`, `hal_transport_eth_tcp`, `hal_transport_eth_udp`, configuration in `transport_eth_config.h` of the application)
 - [x] LED control
 - [x] Pulse Width Modulation
 - [x] Timer
@@ -28,6 +29,7 @@ Enjoy. If you have questions and suggestions, please create an issue or contact 
 - [x] Wifi with different data packets like UDP
 - [x] LED control of WS2812b (using PIO)
 - [x] Clock Generator with GPIO output (using PIO)
+- [x] JTAG master with GPIO bit-banging (`hal/jtag`, TAP control, IR/DR shift, IDCODE scan)
 
 
 ## Device Libraries
@@ -45,11 +47,14 @@ Enjoy. If you have questions and suggestions, please create an issue or contact 
 - [x] Digital Potentiometer: AD5142A
 
 
-## Peripherie Devices
+## Peripheral Devices
 - [x] SD card support
-- [ ] Ethernet module W5500 (WIP)
-- [x] FPGA Handler + Flashing (SPI 1x, no bus alignment) for AMD, Lattice and CologneChip FPGAs (WIP)
-- [ ] Adafruit OLED Display 4400 (WIP)
+- [x] Ethernet module W5500 (TCP with `peri_w5500_tcp` or UDP with `peri_w5500_udp`, only server mode, Python examples available)
+- [x] FPGA Handler + Flashing (SPI 1x, no bus alignment) for AMD, Lattice and CologneChip FPGAs
+- [x] Adafruit OLED Display 4440 (SSD1306, 128x32 on I2C)
+- [x] Programmable power supply LP873300 (LP8733xx, 2x Buck, 2x LDO)
+- [x] Battery charger BQ25188
+- [x] Clock generator Si5351A
 
 
 ## Sensor Libraries
@@ -59,4 +64,5 @@ Enjoy. If you have questions and suggestions, please create an issue or contact 
 - [x] Light: VEML7700
 - [x] Distance Estimation: VL6180x
 - [x] Current Measuring Unit: PAC193X
+- [x] Current Measuring Unit: PAC195X
 - [x] Microphone Amplifier: MAX9814
