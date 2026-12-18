@@ -14,6 +14,12 @@
 // ================================= DEFINITIONS =================================
 #define W5500_GPIO_UNUSED           255
 #define W5500_PACKET_SIZE_MAX       16384   // Buffer memory of the W5500 per direction (bytes)
+#define W5500_PACKET_SIZE_DHCP_MAX  8192    // With DHCP, socket 1 needs 2 kB of the buffer memory
+#ifndef W5500_DHCP_TIMEOUT_MS
+#define W5500_DHCP_TIMEOUT_MS       6000    // Waiting time for link and DHCP lease, after it the configured values are used
+#endif
+
+
 
 
 /*! \brief Struct for configuring and using the Ethernet controller W5500
@@ -25,12 +31,18 @@
 * \param gpio_intn      GPIO number of the interrupt line (active low): the driver only reads the RX buffer over SPI when INTn
 *                       signals new data or a closed connection. W5500_GPIO_UNUSED: not connected, the driver polls over SPI
 * \param mac            MAC address (use a locally administered address, e.g. 02:xx:xx:xx:xx:xx)
-* \param ip             IPv4 address of the device
-* \param subnet         Subnet mask
-* \param gateway        IPv4 address of the gateway
+* \param ip             IPv4 address of the device (with DHCP: used if no DHCP server answers, the driver writes the address
+*                       of the lease into it)
+* \param subnet         Subnet mask (with DHCP: see ip)
+* \param gateway        IPv4 address of the gateway (with DHCP: see ip)
 * \param port           Local port (TCP: port of the server, UDP: receiving port)
-* \param packet_size    TX and RX buffer size in bytes (1024, 2048, 4096, 8192 or 16384; 0: 16384). It is the largest amount
+* \param packet_size    TX and RX buffer size in bytes (1024, 2048, 4096, 8192 or 16384; 0: largest). It is the largest amount
 *                       of data the W5500 takes at once, larger data is sent in several parts. UDP: maximum datagram size.
+*                       With DHCP at most 8192 (larger values are reduced).
+* \param use_dhcp       Get ip, subnet and gateway from a DHCP server (e.g. the router), only for one W5500 per firmware. The init waits up to
+*                       W5500_DHCP_TIMEOUT_MS, without answer it uses the configured values and tries again in the background.
+*                       The lease is renewed by the poll function. After a lost link (other cable / network), DHCP starts again.
+* \param hostname       Name of the device for the DHCP server, e.g. shown in the device list of the router (NULL: "w5500")
 *
 * State (written by the driver, read only for the user):
 * \param init_done      Boolean if the initialization is done
@@ -40,6 +52,8 @@
 * \param connected      TCP: a client is connected, UDP: socket is open and the link is up
 * \param remote_ip      TCP: IPv4 address of the connected client, UDP: destination of w5500_udp_send (set by w5500_udp_recv to the sender)
 * \param remote_port    Port of the remote station (see remote_ip)
+* \param dhcp_bound     With DHCP: true if ip, subnet and gateway come from a DHCP lease, false: configured values
+* \param dhcp_lease_s   Duration of the DHCP lease in seconds
 * \param rx_pending     Internal: data is left in the RX buffer (INTn only signals new data)
 */
 typedef struct {
@@ -53,6 +67,8 @@ typedef struct {
     uint8_t gateway[4];
     uint16_t port;
     uint16_t packet_size;
+    bool use_dhcp;
+    const char *hostname;
     // Feedback values
     bool init_done;
     bool link_up;
@@ -61,6 +77,8 @@ typedef struct {
     bool connected;
     uint8_t remote_ip[4];
     uint16_t remote_port;
+    bool dhcp_bound;
+    uint32_t dhcp_lease_s;
     bool rx_pending;
 } w5500_t;
 

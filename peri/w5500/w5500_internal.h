@@ -83,6 +83,18 @@ bool w5500_priv_init(w5500_t *dev, uint8_t protocol, uint8_t state_expected);
 /* Reads link, speed and duplex into dev */
 void w5500_priv_update_link(w5500_t *dev);
 
+/* Called by the poll functions: link state and DHCP (lease renewal, new lease after a lost link) */
+void w5500_priv_maintain(w5500_t *dev);
+
+/* Writes gateway, subnet, MAC and IP of dev into the W5500 and checks them */
+bool w5500_priv_set_network(w5500_t *dev);
+
+/* DHCP client on socket 1 (w5500_dhcp.c): prepare keeps the configured values and clears the IP, start waits for link
+   and lease (blocking, W5500_DHCP_TIMEOUT_MS, then configured values), step runs the client without blocking */
+void w5500_priv_dhcp_prepare(w5500_t *dev);
+bool w5500_priv_dhcp_start(w5500_t *dev);
+void w5500_priv_dhcp_step(w5500_t *dev);
+
 /* Socket: state, command (waits until the W5500 has taken it), open, close */
 uint8_t w5500_priv_status(w5500_t *dev);
 bool w5500_priv_command(w5500_t *dev, uint8_t command);

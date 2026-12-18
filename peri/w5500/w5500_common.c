@@ -60,10 +60,11 @@ static void w5500_reset(w5500_t *dev){
 }
 
 
-/* Gives the whole buffer memory to the used socket (packet_size), the other sockets get none */
+/* Gives the buffer memory to the used socket (packet_size), with DHCP socket 1 gets 2 kB, the other sockets get none */
 static bool w5500_set_buffers(w5500_t *dev){
-    if(dev->packet_size == 0){
-        dev->packet_size = W5500_PACKET_SIZE_MAX;
+    uint16_t size_max = dev->use_dhcp ? W5500_PACKET_SIZE_DHCP_MAX : W5500_PACKET_SIZE_MAX;
+    if(dev->packet_size == 0 || dev->packet_size > size_max){
+        dev->packet_size = size_max;
     }
     uint16_t size_kb = dev->packet_size / 1024;
     if(dev->packet_size % 1024 != 0 || size_kb == 0 || size_kb > W5500_PACKET_SIZE_MAX / 1024 || (size_kb & (size_kb - 1)) != 0){
@@ -72,7 +73,7 @@ static bool w5500_set_buffers(w5500_t *dev){
     bool ok = true;
     for(uint8_t sock = 0; sock < W5500_NUM_SOCKETS; sock++){
         uint8_t block = (uint8_t)(1 + 4 * sock);
-        uint8_t value = (sock == W5500_SOCKET) ? (uint8_t)size_kb : 0;
+        uint8_t value = (sock == W5500_SOCKET) ? (uint8_t)size_kb : ((sock == 1 && dev->use_dhcp) ? 2 : 0);
         w5500_write8(dev, block, W5500_Sn_RXBUF_SIZE, value);
         w5500_write8(dev, block, W5500_Sn_TXBUF_SIZE, value);
         ok &= w5500_read8(dev, block, W5500_Sn_RXBUF_SIZE) == value && w5500_read8(dev, block, W5500_Sn_TXBUF_SIZE) == value;
@@ -81,8 +82,9 @@ static bool w5500_set_buffers(w5500_t *dev){
 }
 
 
+// ======================= INTERNAL FUNCS (SHARED) =======================
 /* Writes gateway, subnet, MAC and IP (consecutive registers) and checks them */
-static bool w5500_set_network(w5500_t *dev){
+bool w5500_priv_set_network(w5500_t *dev){
     uint8_t data[18], check[18];
     memcpy(data, dev->gateway, 4);
     memcpy(data + 4, dev->subnet, 4);
@@ -94,7 +96,6 @@ static bool w5500_set_network(w5500_t *dev){
 }
 
 
-// ======================= INTERNAL FUNCS (SHARED) =======================
 void w5500_priv_read(w5500_t *dev, uint8_t block, uint16_t address, uint8_t *data, size_t length){
     w5500_frame(dev, block, address, false, NULL, data, length);
 }
@@ -152,7 +153,12 @@ bool w5500_priv_init(w5500_t *dev, uint8_t protocol, uint8_t state_expected){
     }
 
     w5500_reset(dev);
-    if(w5500_get_version(dev) != W5500_VERSION || !w5500_set_buffers(dev) || !w5500_set_network(dev)){
+    dev->dhcp_bound = false;
+    dev->dhcp_lease_s = 0;
+    if(dev->use_dhcp){
+        w5500_priv_dhcp_prepare(dev);
+    }
+    if(w5500_get_version(dev) != W5500_VERSION || !w5500_set_buffers(dev) || !w5500_priv_set_network(dev)){
         return false;
     }
     // INTn: interrupts of the used socket for new data (RECV) and, with TCP, for a closed connection (DISCON, TIMEOUT)
@@ -163,8 +169,19 @@ bool w5500_priv_init(w5500_t *dev, uint8_t protocol, uint8_t state_expected){
     dev->rx_pending = false;
 
     w5500_priv_update_link(dev);
+    if(dev->use_dhcp){
+        w5500_priv_dhcp_start(dev);
+    }
     dev->init_done = w5500_priv_open(dev, protocol, state_expected);
     return dev->init_done;
+}
+
+
+void w5500_priv_maintain(w5500_t *dev){
+    w5500_priv_update_link(dev);
+    if(dev->use_dhcp){
+        w5500_priv_dhcp_step(dev);
+    }
 }
 
 

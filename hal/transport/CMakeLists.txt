@@ -69,6 +69,7 @@ target_link_libraries(hal_transport_eth_tcp INTERFACE
     pico_stdio_usb
     hal_transport
     hal_spi
+    pico_unique_id
     peri_w5500_tcp
 )
 
@@ -84,5 +85,6 @@ target_link_libraries(hal_transport_eth_udp INTERFACE
     pico_stdio_usb
     hal_transport
     hal_spi
+    pico_unique_id
     peri_w5500_udp
 )

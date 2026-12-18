@@ -22,7 +22,7 @@ bool w5500_udp_poll(w5500_t *dev){
         dev->connected = false;
         return false;
     }
-    w5500_priv_update_link(dev);
+    w5500_priv_maintain(dev);
     bool open = w5500_priv_status(dev) == W5500_SOCK_UDP;
     if(!open){
         open = w5500_priv_open(dev, W5500_Sn_MR_UDP, W5500_SOCK_UDP);
