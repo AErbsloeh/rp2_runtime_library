@@ -1,90 +1,62 @@
-#ifndef W5500_H_
-#define W5500_H_
+#ifndef W5500_UDP_H_
+#define W5500_UDP_H_
 
 
-#include "hal/spi/spi.h"
+#include "peri/w5500/w5500_common.h"
 
 
-/*! \brief Struct for configuring the module for W5500 Ethernet module on board
-* \details The WIZnet callbacks have no context pointer, therefore the config passed to w5500_udp_init() is used for SPI and CS access. Only one W5500 instance is supported.
-* \param spi            Pointer to SPI interface
-* \param gpio_cs        Chip Select GPIO pin
-* \param gpio_rstn      Reset GPIO pin
-* \param gpio_intn      Interrupt GPIO pin
-* \param buffer_size    Buffer size for Ethernet communication
-* \param init_done      Initialization done flag
+// UDP on the W5500: the RP2xxx receives datagrams on dev->port and sends datagrams to dev->remote_ip / remote_port.
+// w5500_udp_recv sets remote_ip / remote_port to the sender, so w5500_udp_send answers it.
+// Usage (CMake: link peri_w5500_udp):
+//     w5500_t eth = {.spi = &spi, .gpio_csn = 9, .gpio_rstn = 8, .gpio_intn = 7, .mac = {...}, .ip = {...},
+//                    .subnet = {...}, .gateway = {...}, .port = 5000, .packet_size = 2048};
+//     w5500_udp_init(&eth);
+//     while(true){
+//         w5500_udp_poll(&eth);           // updates eth.link_up, eth.speed_100mbit, eth.full_duplex, eth.connected
+//         int32_t n = w5500_udp_recv(&eth, buffer, sizeof(buffer));
+//         if(n > 0){
+//             w5500_udp_send(&eth, buffer, n);
+//         }
+//     }
+
+
+/*! \brief Function for initialising the W5500 and opening the UDP socket: SPI, GPIOs, reset, version check,
+*          buffers (packet_size), network configuration (mac, ip, subnet, gateway) and socket on dev->port
+* \param dev        Pointer to the device configuration (remote_ip / remote_port: destination for w5500_udp_send, can be set later)
+* \return           Boolean if the device was found and the socket is open
 */
-typedef struct {
-    spi_rp2_t *spi;
-    uint8_t gpio_cs;
-    uint8_t gpio_rstn;
-    uint8_t gpio_intn;
-    uint16_t buffer_size;
-    uint8_t udp_ip[4];
-    uint16_t udp_port;
-    bool init_done;
-} w5500_udp_t;
+bool w5500_udp_init(w5500_t *dev);
 
 
-static spi_rp2_t w5500_spi_inst = {
-    .spi_mod = spi0,
-    .pin_mosi = 19,
-    .pin_sclk = 18,
-    .pin_miso = 16,
-    .fspi_khz = 8000,
-    .mode = 0,
-    .msb_first = true,
-    .init_done = false
-};
-static w5500_udp_t w5500_config = {
-    .spi = &w5500_spi_inst,
-    .gpio_cs = 17,
-    .gpio_rstn = 20,
-    .gpio_intn = 21,
-    .buffer_size = 2048,
-    .udp_ip = {224, 0, 0, 5},
-    .udp_port = 30000,
-    .init_done = false,
-};
-
-
-/*! \brief Resetting the W5500 Ethernet module using SPI interface
-* \param config    Pointer to W5500 Ethernet module configuration struct
-* \return          None
+/*! \brief Function for updating the state (call it regularly): link, speed, duplex. The socket is opened again if it was closed.
+* \param dev        Pointer to the device configuration
+* \return           Boolean if the socket is open and the link is up (same as dev->connected)
 */
-void w5500_udp_do_reset(w5500_udp_t *config);
+bool w5500_udp_poll(w5500_t *dev);
 
 
-/*! \brief Initialization of W5500 Ethernet module  using SPI interface
-* \param config    Pointer to W5500 Ethernet module  configuration struct
-* \return          Initialization success flag
+/*! \brief Function for sending a datagram to dev->remote_ip / dev->remote_port
+* \param dev        Pointer to the device configuration
+* \param data       Array with the data
+* \param length     Number of bytes (maximum: packet_size; recommended: up to 1472 bytes, which fits into one Ethernet frame)
+* \return           Number of sent bytes or -1 on error
 */
-bool w5500_udp_init(w5500_udp_t *config);
+int32_t w5500_udp_send(w5500_t *dev, const uint8_t *data, size_t length);
 
 
-
-/*! \brief Function for checking the PHY link state
-* \param config     Device handler for using device
-* \return           Boolean if the link is up (false if not initialized)
+/*! \brief Function for reading one received datagram (does not wait), sets dev->remote_ip / remote_port to the sender
+* \param dev        Pointer to the device configuration
+* \param data       Array for the data (a longer datagram is truncated, the rest is discarded)
+* \param max_length Size of the array
+* \return           Number of read bytes (0: no datagram) or -1 if the socket is not open
 */
-bool w5500_udp_phy_connected(w5500_udp_t *config);
+int32_t w5500_udp_recv(w5500_t *dev, uint8_t *data, size_t max_length);
 
 
-void w5500_udp_wait_until_connected(w5500_udp_t *config);
-
-
-/*! \brief Printing network information of the W5500 Ethernet module using SPI interface
-* \param config    Pointer to W5500 Ethernet module configuration struct
-* \return          None
+/*! \brief Function for closing the UDP socket (w5500_udp_init opens it again)
+* \param dev        Pointer to the device configuration
 */
-void w5500_udp_print_info(w5500_udp_t *config);
-
-
-/*! \brief Testing network connection of the W5500 Ethernet module using SPI interface
-* \param config    Pointer to W5500 Ethernet module configuration struct
-* \return          None
-*/
-void w5500_udp_test(w5500_udp_t *config);
+void w5500_udp_close(w5500_t *dev);
 
 
 #endif
