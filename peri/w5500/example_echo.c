@@ -77,7 +77,9 @@ static w5500_t eth = {
     .subnet = {255, 255, 255, 0},
     .gateway = {192, 168, 1, 1},
     .port = ECHO_PORT,
-    .packet_size = PACKET_SIZE
+    .packet_size = PACKET_SIZE,         // with DHCP at most 8192
+    .use_dhcp = false,                  // true: address from the router (DHCP), the values above are the fallback
+    .hostname = "pico-echo"
 };
 
 
@@ -183,8 +185,8 @@ int main(){
         printf("W5500 init failed (version register: 0x%02x, expected 0x04), please check the wiring\n", w5500_get_version(&eth));
         sleep_ms(1000);
     }
-    printf("W5500 found, IP %d.%d.%d.%d, SPI clock %lu kHz, packet size %u bytes\n", eth.ip[0], eth.ip[1], eth.ip[2], eth.ip[3],
-        (unsigned long)(spi_get_baudrate(spi_w5500.spi_mod) / 1000), eth.packet_size);
+    printf("W5500 found, IP %d.%d.%d.%d (%s), SPI clock %lu kHz, packet size %u bytes\n", eth.ip[0], eth.ip[1], eth.ip[2], eth.ip[3],
+        eth.dhcp_bound ? "DHCP" : "fixed", (unsigned long)(spi_get_baudrate(spi_w5500.spi_mod) / 1000), eth.packet_size);
 
     while(w5500_tcp_poll(&eth), !eth.link_up){
         printf("Waiting for the Ethernet link ...\n");

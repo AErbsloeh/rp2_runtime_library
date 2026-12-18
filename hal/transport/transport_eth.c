@@ -1,6 +1,10 @@
 #include "hal/transport/transport.h"
+#if defined(__has_include) && !__has_include("transport_eth_config.h")
+    #error "transport_eth_config.h is missing: the application has to provide it (pins, network, port), see rp2_runtime_example/0_firmware"
+#endif
 #include "transport_eth_config.h"
 #include "pico/stdio_usb.h"
+#include "pico/unique_id.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +28,18 @@
 
 #ifndef TRANSPORT_ETH_PACKET_SIZE
 #define TRANSPORT_ETH_PACKET_SIZE 16384
+#endif
+
+#ifndef TRANSPORT_ETH_USE_DHCP
+#define TRANSPORT_ETH_USE_DHCP false
+#endif
+
+#ifndef TRANSPORT_ETH_HOSTNAME
+#define TRANSPORT_ETH_HOSTNAME "rp2-runtime"
+#endif
+
+#ifndef TRANSPORT_ETH_MAC_FROM_BOARD_ID
+#define TRANSPORT_ETH_MAC_FROM_BOARD_ID false
 #endif
 
 // UDP: largest datagram, which fits into one Ethernet frame (1500 bytes - IP header - UDP header)
@@ -62,11 +78,29 @@ static w5500_t eth = {
     .subnet = TRANSPORT_ETH_NETMASK,
     .gateway = TRANSPORT_ETH_GATEWAY,
     .port = TRANSPORT_ETH_PORT,
-    .packet_size = TRANSPORT_ETH_PACKET_SIZE
+    .packet_size = TRANSPORT_ETH_PACKET_SIZE,
+    .use_dhcp = TRANSPORT_ETH_USE_DHCP,
+    .hostname = TRANSPORT_ETH_HOSTNAME
 };
 
 
 // ======================= INTERNAL FUNCS =======================
+/* Prints the address (at the start and after each change, e.g. a new DHCP lease) */
+static void eth_print_address(void)
+{
+    static uint8_t ip_printed[4] = {0, 0, 0, 0};
+    static bool printed = false;
+    if (printed && memcmp(ip_printed, eth.ip, 4) == 0) {
+        return;
+    }
+    memcpy(ip_printed, eth.ip, 4);
+    printed = true;
+    printf("Ethernet (W5500): %s %d.%d.%d.%d:%d, subnet %d.%d.%d.%d, gateway %d.%d.%d.%d (%s), MAC %02x:%02x:%02x:%02x:%02x:%02x\n",
+           TRANSPORT_ETH_USE_UDP ? "UDP" : "TCP", eth.ip[0], eth.ip[1], eth.ip[2], eth.ip[3], eth.port,
+           eth.subnet[0], eth.subnet[1], eth.subnet[2], eth.subnet[3], eth.gateway[0], eth.gateway[1], eth.gateway[2], eth.gateway[3],
+           eth.dhcp_bound ? "DHCP" : "fixed address", eth.mac[0], eth.mac[1], eth.mac[2], eth.mac[3], eth.mac[4], eth.mac[5]);
+}
+
 static size_t rx_queue_space(void)
 {
     return (rx_tail + TRANSPORT_ETH_RX_QUEUE_SIZE - rx_head - 1) % TRANSPORT_ETH_RX_QUEUE_SIZE;
@@ -111,6 +145,7 @@ static void eth_update_state(bool force)
 #else
     w5500_tcp_poll(&eth);
 #endif
+    eth_print_address();
 }
 
 /* Updates the connection state and moves received data from the W5500 into the queue (only as much as fits) */
@@ -184,16 +219,29 @@ bool transport_init(transport_rx_buffer_t *rx_buffer)
     }
     rx_buffer->ready = false;
 
+#if TRANSPORT_ETH_MAC_FROM_BOARD_ID
+    // Locally administered MAC address from the unique ID of the flash: each board has its own one
+    pico_unique_board_id_t board_id;
+    pico_get_unique_board_id(&board_id);
+    eth.mac[0] = 0x02;
+    for (uint8_t idx = 1; idx < 6; idx++) {
+        eth.mac[idx] = board_id.id[PICO_UNIQUE_BOARD_ID_SIZE_BYTES - 6 + idx];
+    }
+#endif
+    if (eth.use_dhcp) {
+        printf("Ethernet (W5500): waiting for DHCP (up to %d ms) ...\n", W5500_DHCP_TIMEOUT_MS);
+        fflush(stdout);
+    }
 #if TRANSPORT_ETH_USE_UDP
     bool ok = w5500_udp_init(&eth);
-    const char *protocol = "UDP";
 #else
     bool ok = w5500_tcp_init(&eth);
-    const char *protocol = "TCP";
 #endif
     if (ok) {
-        printf("Ethernet (W5500): %s on %d.%d.%d.%d:%d, link %s\n", protocol, eth.ip[0], eth.ip[1], eth.ip[2], eth.ip[3],
-               eth.port, eth.link_up ? "up" : "down");
+        eth_print_address();
+        if (!eth.link_up) {
+            printf("Ethernet (W5500): no link, please check the cable\n");
+        }
     } else {
         printf("Ethernet (W5500): init failed (version register 0x%02x), please check the wiring\n", w5500_get_version(&eth));
     }

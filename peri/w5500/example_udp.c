@@ -31,6 +31,8 @@ static w5500_t eth = {
     .subnet = {255, 255, 255, 0},
     .gateway = {192, 168, 1, 1},
     .port = 5001,
+    .use_dhcp = false,                  // true: address from the router (DHCP), the values above are the fallback
+    .hostname = "pico-udp",
     .packet_size = 2048,
     .remote_ip = {192, 168, 1, 10},     // IP address of the host computer
     .remote_port = 5001
@@ -43,6 +45,7 @@ int main(){
         printf("W5500 not found\n");
         sleep_ms(1000);
     }
+    printf("IP %d.%d.%d.%d (%s)\n", eth.ip[0], eth.ip[1], eth.ip[2], eth.ip[3], eth.dhcp_bound ? "DHCP" : "fixed");
 
     uint32_t counter = 0;
     while(true){

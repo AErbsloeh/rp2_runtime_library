@@ -39,7 +39,7 @@ bool w5500_tcp_poll(w5500_t *dev){
         dev->connected = false;
         return false;
     }
-    w5500_priv_update_link(dev);
+    w5500_priv_maintain(dev);
     switch(w5500_priv_status(dev)){
         case W5500_SOCK_ESTABLISHED: {
             // New connection: take the address of the client
