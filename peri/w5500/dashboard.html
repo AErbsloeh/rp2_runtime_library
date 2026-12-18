@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>W5500 Ethernet-Test</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f4f4f2;
+    --surface-1: #ffffff;
+    --border: #e2e2de;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --series-1-fill: rgba(37, 125, 224, 0.10);
+    --good: #0aac23;
+    --warning: #fbb315;
+    --critical: #dc3c3d;
+    --accent: #191919;
+    --accent-text: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2e2e2e;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --series-1-fill: rgba(51, 140, 237, 0.14);
+      --accent: #efefef;
+      --accent-text: #191919;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface-0); color: var(--text-primary); font-size: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 0 24px 24px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface-1); border: 1px solid var(--border); font-weight: 500; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-secondary); flex: none; }
+  .dot.good { background: var(--good); } .dot.warning { background: var(--warning); } .dot.critical { background: var(--critical); }
+  .dot.pulse { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  label { display: block; font-size: 12px; color: var(--text-secondary); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-0);
+                  color: var(--text-primary); font: inherit; font-variant-numeric: tabular-nums; }
+  input:focus, select:focus { outline: 2px solid var(--series-1); outline-offset: -1px; }
+  input.invalid { border-color: var(--critical); }
+  .field-error { color: var(--critical); font-size: 12px; min-height: 0; margin-top: 3px; }
+  .hint { color: var(--text-secondary); font-size: 12px; margin-top: 4px; }
+  .buttons { display: flex; gap: 8px; margin-top: 16px; }
+  button { flex: 1; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+           font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .checks { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; }
+  .checks .value { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .check-icon { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+                font-size: 11px; font-weight: 700; color: #fff; background: var(--text-secondary); }
+  .check-icon.good { background: var(--good); } .check-icon.warning { background: var(--warning); color: #191919; } .check-icon.critical { background: var(--critical); }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile .k { font-size: 12px; color: var(--text-secondary); }
+  .tile .v { font-size: 26px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .u { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
+  .tile .v.bad { color: var(--critical); }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .chart-head button { flex: none; padding: 4px 10px; font-weight: 500; font-size: 12px; }
+  .chart-wrap { position: relative; height: 300px; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px;
+             padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; display: none; font-variant-numeric: tabular-nums; }
+  .tooltip b { font-weight: 600; }
+  .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  .log { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; font-size: 13px; }
+  .log li { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); align-items: center; }
+  .log .time { color: var(--text-secondary); font-variant-numeric: tabular-nums; flex: none; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>W5500 Ethernet-Test</h1>
+  <span class="chip" id="status-chip"><span class="dot" id="status-dot"></span><span id="status-text">Nicht verbunden</span></span>
+</header>
+
+<main>
+  <div class="stack">
+    <section class="card">
+      <h2>Verbindung</h2>
+      <form id="form" novalidate>
+        <label for="ip">IP-Adresse des Picos</label>
+        <input id="ip" name="ip" value="192.168.1.50" autocomplete="off" spellcheck="false">
+        <div class="field-error" data-for="ip"></div>
+
+        <label for="port">Port</label>
+        <input id="port" name="port" value="5000" inputmode="numeric" autocomplete="off">
+        <div class="field-error" data-for="port"></div>
+
+        <label for="mac">MAC-Adresse des Picos</label>
+        <input id="mac" name="mac" value="02:00:00:00:55:00" autocomplete="off" spellcheck="false">
+        <div class="field-error" data-for="mac"></div>
+
+        <label for="netmask">Netzmaske</label>
+        <input id="netmask" name="netmask" value="255.255.255.0" autocomplete="off" spellcheck="false">
+        <div class="field-error" data-for="netmask"></div>
+
+        <label for="mode">Modus</label>
+        <select id="mode" name="mode">
+          <option value="echo">echo (Pico → Rechner → Pico)</option>
+          <option value="mcu2pc">mcu2pc (Pico → Rechner)</option>
+          <option value="pc2mcu">pc2mcu (Rechner → Pico)</option>
+        </select>
+        <div class="field-error" data-for="mode"></div>
+        <div class="hint">IP und Port nutzt das Dashboard für die Verbindung. MAC und Netzmaske dienen der Prüfung, die Einstellungen des Picos stehen in der Firmware.</div>
+
+        <div class="buttons">
+          <button type="submit" class="primary" id="btn-start">Verbinden</button>
+          <button type="button" id="btn-stop" disabled>Trennen</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Netzwerk-Prüfung</h2>
+      <div class="checks" id="checks">
+        <span class="check-icon" id="chk-subnet-icon">–</span><span class="value" id="chk-subnet">Noch nicht geprüft</span>
+        <span class="check-icon" id="chk-host-icon">–</span><span class="value" id="chk-host">–</span>
+        <span class="check-icon" id="chk-mac-icon">–</span><span class="value" id="chk-mac">–</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Ereignisse</h2>
+      <ul class="log" id="log"></ul>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="tiles">
+      <div class="card tile"><div class="k">Aktuell</div><div class="v" id="t-now">–</div></div>
+      <div class="card tile"><div class="k">Mittelwert</div><div class="v" id="t-avg">–</div></div>
+      <div class="card tile"><div class="k">Spitze</div><div class="v" id="t-max">–</div></div>
+      <div class="card tile"><div class="k">Übertragen</div><div class="v" id="t-total">–</div></div>
+      <div class="card tile"><div class="k">Fehler (Pico)</div><div class="v" id="t-err">–</div></div>
+      <div class="card tile"><div class="k">Timeouts (Pico)</div><div class="v" id="t-to">–</div></div>
+      <div class="card tile"><div class="k">Fehler (Rechner, nur mcu2pc)</div><div class="v" id="t-herr">–</div></div>
+      <div class="card tile"><div class="k">Paketgröße</div><div class="v" id="t-size">–</div></div>
+    </section>
+
+    <section class="card">
+      <div class="chart-head">
+        <h2>Durchsatz (letzte 2 Minuten)</h2>
+        <button type="button" id="btn-table" aria-expanded="false">Als Tabelle</button>
+      </div>
+      <div class="chart-wrap" id="chart-wrap">
+        <canvas id="chart" role="img" aria-label="Durchsatz in kB/s über der Zeit"></canvas>
+        <div class="tooltip" id="tooltip"></div>
+        <div class="empty" id="chart-empty">Noch keine Daten, bitte verbinden</div>
+      </div>
+      <div id="table-wrap" class="hidden">
+        <table>
+          <thead><tr><th>Zeit seit Start</th><th>Durchsatz</th></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const WINDOW_S = 120;               // visible time range of the chart
+const FIELDS = ["ip", "port", "mac", "netmask", "mode"];
+const $ = (id) => document.getElementById(id);
+
+let samples = [];                   // {id, t, kbps} of the current session
+let lastId = 0;
+let sessionId = -1;
+let hoverIndex = null;
+let state = "idle";
+let firstPoll = true;
+
+// ---------- form: values are kept in the browser (localStorage) ----------
+function loadForm() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("w5500-dashboard") || "{}");
+    for (const f of FIELDS) if (saved[f]) $(f).value = saved[f];
+  } catch (e) { /* storage not available */ }
+}
+function saveForm(values) {
+  try { localStorage.setItem("w5500-dashboard", JSON.stringify(values)); } catch (e) { /* ignore */ }
+}
+function formValues() {
+  const v = {};
+  for (const f of FIELDS) v[f] = $(f).value.trim();
+  return v;
+}
+function showErrors(errors) {
+  for (const f of FIELDS) {
+    const el = document.querySelector(`.field-error[data-for="${f}"]`);
+    el.textContent = errors[f] || "";
+    $(f).classList.toggle("invalid", Boolean(errors[f]));
+  }
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const values = formValues();
+  saveForm(values);
+  showErrors({});
+  try {
+    const res = await fetch("/api/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
+    const data = await res.json();
+    if (!res.ok) showErrors(data.errors || {});
+  } catch (e) {
+    setStatus("error", "Dashboard-Server nicht erreichbar (läuft dashboard.py?)");
+  }
+  poll();
+});
+$("btn-stop").addEventListener("click", async () => {
+  $("btn-stop").disabled = true;
+  try { await fetch("/api/stop", { method: "POST" }); } catch (e) { /* shown by poll */ }
+  poll();
+});
+$("btn-table").addEventListener("click", () => {
+  const hidden = $("table-wrap").classList.toggle("hidden");
+  $("btn-table").textContent = hidden ? "Als Tabelle" : "Tabelle ausblenden";
+  $("btn-table").setAttribute("aria-expanded", String(!hidden));
+  renderTable();
+});
+
+// ---------- status ----------
+const STATUS = {
+  idle:       { dot: "",                text: "Nicht verbunden" },
+  connecting: { dot: "warning pulse",   text: "Verbinde …" },
+  running:    { dot: "good",            text: "Verbunden" },
+  stopped:    { dot: "",                text: "Getrennt" },
+  error:      { dot: "critical",        text: "Fehler" },
+};
+function setStatus(st, message) {
+  const s = STATUS[st] || STATUS.idle;
+  $("status-dot").className = "dot " + s.dot;
+  $("status-text").textContent = message || s.text;
+  const active = st === "connecting" || st === "running";
+  $("btn-stop").disabled = !active;
+  $("btn-start").textContent = active ? "Neu verbinden" : "Verbinden";
+}
+
+function setCheck(id, level, text) {
+  const icon = $(id + "-icon");
+  icon.className = "check-icon " + (level || "");
+  icon.textContent = { good: "✓", warning: "!", critical: "✕" }[level] || "–";
+  $(id).textContent = text;
+}
+function renderChecks(checks, config) {
+  if (!checks || !config) return;
+  if (checks.local_ip === null) {
+    setCheck("chk-subnet", "critical", `Keine Route zu ${config.ip}`);
+  } else if (checks.same_subnet) {
+    setCheck("chk-subnet", "good", `Rechner ${checks.local_ip} liegt im Netz ${checks.network}`);
+  } else {
+    setCheck("chk-subnet", "critical", `Rechner ${checks.local_ip} liegt nicht im Netz ${checks.network}`);
+  }
+  setCheck("chk-host", checks.host_address ? "good" : "critical",
+           checks.host_address ? `${config.ip} ist eine gültige Geräteadresse` : `${config.ip} ist Netz- oder Broadcast-Adresse`);
+  if (checks.mac_match === true) setCheck("chk-mac", "good", `MAC ${checks.arp_mac} passt (ARP-Tabelle)`);
+  else if (checks.mac_match === false) setCheck("chk-mac", "warning", `ARP-Tabelle: ${checks.arp_mac}, eingetragen: ${config.mac}`);
+  else setCheck("chk-mac", "", state === "running" ? "MAC nicht in der ARP-Tabelle gefunden" : "MAC wird nach dem Verbinden geprüft");
+}
+
+function renderLog(events) {
+  const ul = $("log");
+  ul.replaceChildren();
+  for (const ev of [...events].reverse()) {
+    const li = document.createElement("li");
+    const dot = document.createElement("span");
+    dot.className = "dot " + ({ warning: "warning", error: "critical" }[ev.level] || "");
+    const time = document.createElement("span");
+    time.className = "time";
+    time.textContent = ev.time;
+    const text = document.createElement("span");
+    text.textContent = ev.text;
+    li.append(dot, time, text);
+    ul.append(li);
+  }
+}
+
+// ---------- numbers ----------
+function fmtRate(kbps) {
+  if (kbps === null || kbps === undefined) return ["–", ""];
+  return kbps >= 1000 ? [(kbps / 1024).toFixed(2), "MB/s"] : [kbps.toFixed(0), "kB/s"];
+}
+function fmtBytes(b) {
+  if (b >= 1024 * 1024 * 1024) return [(b / 1024 ** 3).toFixed(2), "GB"];
+  if (b >= 1024 * 1024) return [(b / 1024 ** 2).toFixed(1), "MB"];
+  return [(b / 1024).toFixed(0), "kB"];
+}
+function setTile(id, pair, bad) {
+  const el = $(id);
+  el.textContent = pair[0];
+  if (pair[1]) { const u = document.createElement("span"); u.className = "u"; u.textContent = pair[1]; el.append(u); }
+  el.classList.toggle("bad", Boolean(bad));
+}
+function renderTiles(stats) {
+  if (!stats) {
+    for (const id of ["t-now", "t-avg", "t-max", "t-total", "t-err", "t-to", "t-herr", "t-size"]) setTile(id, ["–", ""]);
+    return;
+  }
+  const last = samples.length ? samples[samples.length - 1].kbps : null;
+  const avg = samples.length ? samples.reduce((a, s) => a + s.kbps, 0) / samples.length : null;
+  const max = samples.length ? Math.max(...samples.map((s) => s.kbps)) : null;
+  setTile("t-now", fmtRate(last));
+  setTile("t-avg", fmtRate(avg));
+  setTile("t-max", fmtRate(max));
+  setTile("t-total", fmtBytes(stats.total_bytes));
+  setTile("t-err", [String(stats.device_errors), ""], stats.device_errors > 0);
+  setTile("t-to", [String(stats.device_timeouts), ""], stats.device_timeouts > 0);
+  setTile("t-herr", [stats.header_lost ? `${stats.host_errors} (+${stats.header_lost} Header)` : String(stats.host_errors), ""], stats.host_errors > 0 || stats.header_lost > 0);
+  setTile("t-size", [String(stats.packet_size), "Byte"]);
+}
+
+function renderTable() {
+  if ($("table-wrap").classList.contains("hidden")) return;
+  const body = $("table-body");
+  body.replaceChildren();
+  for (const s of samples.slice(-20).reverse()) {
+    const tr = document.createElement("tr");
+    const a = document.createElement("td"); a.textContent = s.t.toFixed(1) + " s";
+    const r = fmtRate(s.kbps);
+    const b = document.createElement("td"); b.textContent = r[0] + " " + r[1];
+    tr.append(a, b);
+    body.append(tr);
+  }
+}
+
+// ---------- chart (canvas, one series) ----------
+const canvas = $("chart");
+const ctx = canvas.getContext("2d");
+const PAD = { left: 56, right: 16, top: 12, bottom: 30 };
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function niceMax(v) {
+  if (v <= 0) return 100;
+  const exp = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * exp >= v) return m * exp;
+  return 10 * exp;
+}
+function visibleSamples() {
+  if (!samples.length) return [];
+  const tEnd = samples[samples.length - 1].t;
+  return samples.filter((s) => s.t >= tEnd - WINDOW_S);
+}
+function geometry() {
+  const vis = visibleSamples();
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const tEnd = vis.length ? Math.max(vis[vis.length - 1].t, WINDOW_S) : WINDOW_S;
+  const tStart = tEnd - WINDOW_S;
+  const yMax = niceMax(Math.max(0, ...vis.map((s) => s.kbps)) * 1.1);
+  const x = (t) => PAD.left + (t - tStart) / WINDOW_S * (w - PAD.left - PAD.right);
+  const y = (v) => PAD.top + (1 - v / yMax) * (h - PAD.top - PAD.bottom);
+  return { vis, w, h, tStart, tEnd, yMax, x, y };
+}
+
+function drawChart() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const g = geometry();
+  $("chart-empty").style.display = g.vis.length ? "none" : "flex";
+
+  // grid and y axis (unit in the axis title)
+  ctx.font = "12px -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+  ctx.fillStyle = css("--text-secondary");
+  ctx.strokeStyle = css("--grid");
+  ctx.lineWidth = 1;
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let i = 0; i <= 4; i++) {
+    const v = g.yMax * i / 4, yy = Math.round(g.y(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(PAD.left, yy); ctx.lineTo(w - PAD.right, yy); ctx.stroke();
+    ctx.fillText(v >= 1000 ? (v / 1024).toFixed(v / 1024 >= 10 ? 0 : 1) + " MB/s" : v.toFixed(0) + " kB/s", PAD.left - 6, yy);
+  }
+  // x axis: seconds since start
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  const step = 20;
+  for (let t = Math.ceil(g.tStart / step) * step; t <= g.tEnd; t += step) {
+    if (t < 0) continue;
+    ctx.fillText(t + " s", g.x(t), h - PAD.bottom + 8);
+  }
+  if (!g.vis.length) return;
+
+  // area + line (2px, round joins)
+  ctx.beginPath();
+  g.vis.forEach((s, i) => (i ? ctx.lineTo(g.x(s.t), g.y(s.kbps)) : ctx.moveTo(g.x(s.t), g.y(s.kbps))));
+  ctx.lineTo(g.x(g.vis[g.vis.length - 1].t), g.y(0)); ctx.lineTo(g.x(g.vis[0].t), g.y(0)); ctx.closePath();
+  ctx.fillStyle = css("--series-1-fill"); ctx.fill();
+  ctx.beginPath();
+  g.vis.forEach((s, i) => (i ? ctx.lineTo(g.x(s.t), g.y(s.kbps)) : ctx.moveTo(g.x(s.t), g.y(s.kbps))));
+  ctx.strokeStyle = css("--series-1"); ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
+
+  // crosshair with marker
+  if (hoverIndex !== null && g.vis[hoverIndex]) {
+    const s = g.vis[hoverIndex], xx = g.x(s.t), yy = g.y(s.kbps);
+    ctx.strokeStyle = css("--text-secondary"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(xx) + 0.5, PAD.top); ctx.lineTo(Math.round(xx) + 0.5, h - PAD.bottom); ctx.stroke();
+    ctx.beginPath(); ctx.arc(xx, yy, 5, 0, 2 * Math.PI);
+    ctx.fillStyle = css("--series-1"); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = css("--surface-1"); ctx.stroke();
+  }
+}
+
+canvas.addEventListener("pointermove", (ev) => {
+  const g = geometry();
+  if (!g.vis.length) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = ev.clientX - rect.left;
+  let best = 0, bestD = Infinity;
+  g.vis.forEach((s, i) => { const d = Math.abs(g.x(s.t) - px); if (d < bestD) { bestD = d; best = i; } });
+  hoverIndex = best;
+  const s = g.vis[best], r = fmtRate(s.kbps);
+  const tip = $("tooltip");
+  tip.replaceChildren();
+  const b = document.createElement("b"); b.textContent = `${r[0]} ${r[1]}`;
+  tip.append(b, document.createTextNode(` bei ${s.t.toFixed(1)} s`));
+  tip.style.display = "block";
+  const tx = Math.min(Math.max(g.x(s.t) + 12, 0), rect.width - tip.offsetWidth - 4);
+  tip.style.left = tx + "px";
+  tip.style.top = Math.max(g.y(s.kbps) - 36, 0) + "px";
+  drawChart();
+});
+canvas.addEventListener("pointerleave", () => { hoverIndex = null; $("tooltip").style.display = "none"; drawChart(); });
+window.addEventListener("resize", drawChart);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawChart);
+
+// ---------- polling ----------
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    const res = await fetch(`/api/state?since=${lastId}`, { cache: "no-store" });
+    const data = await res.json();
+    if (data.session !== sessionId) {           // new connection: start a new graph
+      sessionId = data.session; samples = []; lastId = 0; hoverIndex = null;
+    }
+    for (const s of data.samples) { samples.push(s); lastId = Math.max(lastId, s.id); }
+    if (samples.length > 1200) samples = samples.slice(-1200);
+    state = data.state;
+    // After opening the page during a connection: show its values in the form
+    if (firstPoll && data.config && (data.state === "connecting" || data.state === "running")) {
+      for (const f of FIELDS) $(f).value = data.config[f];
+    }
+    firstPoll = false;
+    setStatus(data.state, data.message);
+    renderChecks(data.checks, data.config);
+    renderTiles(data.stats);
+    renderLog(data.events);
+    renderTable();
+    drawChart();
+  } catch (e) {
+    setStatus("error", "Dashboard-Server nicht erreichbar (läuft dashboard.py?)");
+  } finally {
+    polling = false;
+  }
+}
+
+loadForm();
+drawChart();
+poll();
+setInterval(poll, 500);
+</script>
+</body>
+</html>
