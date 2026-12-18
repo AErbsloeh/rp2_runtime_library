@@ -80,18 +80,22 @@ bool check_i2c_bus_for_device_total(i2c_rp2_t *handler){
 
 
 bool construct_i2c_write_data(i2c_rp2_t *i2c_handler, uint8_t adr, uint8_t buffer_tx[], size_t len_tx){
-    int8_t feedback = i2c_write_blocking(i2c_handler->i2c_mod, adr, buffer_tx, len_tx, false);
+    // int: i2c_write_blocking returns the number of bytes (an int8_t would turn e.g. 255 bytes into -1 = error)
+    int feedback = i2c_write_blocking(i2c_handler->i2c_mod, adr, buffer_tx, len_tx, false);
     sleep_us(10);
-    return feedback != PICO_ERROR_GENERIC;
+    return feedback == (int)len_tx;
 }
 
 
 bool construct_i2c_read_data(i2c_rp2_t *i2c_handler, uint8_t adr, uint8_t buffer_tx[], size_t len_tx, uint8_t buffer_rx[], size_t len_rx){
-    i2c_write_blocking(i2c_handler->i2c_mod, adr, buffer_tx, len_tx, true);
+    int feedback_tx = i2c_write_blocking(i2c_handler->i2c_mod, adr, buffer_tx, len_tx, true);
     sleep_us(10);
-    int8_t feedback = i2c_read_blocking(i2c_handler->i2c_mod, adr, buffer_rx, len_rx, false);
+    if(feedback_tx != (int)len_tx){
+        return false;
+    }
+    int feedback_rx = i2c_read_blocking(i2c_handler->i2c_mod, adr, buffer_rx, len_rx, false);
     sleep_us(10);
-    return feedback != PICO_ERROR_GENERIC;
+    return feedback_rx == (int)len_rx;
 }
 
 
