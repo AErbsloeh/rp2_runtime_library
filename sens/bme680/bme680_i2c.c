@@ -19,15 +19,35 @@
 
 
 // ======================================== INTERNAL READ/WRITE FUNCTIONS ===============================================
+// Direct I2C transfers with timeout and without sleep, so the data can be read in a timer interrupt. The timeout is twice
+// the duration of the transfer at the clock of the bus (9 bits per byte incl. address) plus 1 ms
+static uint32_t BME680_i2c_timeout_us(bme680_i2c_rp2_t *handler, size_t num_bytes){
+    uint32_t khz = (handler->i2c_mod->fi2c_khz > 0) ? handler->i2c_mod->fi2c_khz : 100;
+    return 1000u + (uint32_t)(2u * 9u * 1000u * (num_bytes + 1u)) / khz;
+}
+
+
+static bool BME680_i2c_write_data(bme680_i2c_rp2_t *handler, const uint8_t data[], size_t size){
+    int ret = i2c_write_timeout_us(handler->i2c_mod->i2c_mod, handler->adr, data, size, false,
+                                   BME680_i2c_timeout_us(handler, size));
+    return ret == (int)size;
+}
+
+
 static bool BME680_i2c_write_byte(bme680_i2c_rp2_t *handler, uint8_t reg, uint8_t data){
     uint8_t buffer_tx[2] = {reg, data};
-    return construct_i2c_write_data(handler->i2c_mod, handler->adr, buffer_tx, sizeof(buffer_tx));
+    return BME680_i2c_write_data(handler, buffer_tx, sizeof(buffer_tx));
 }
 
 
 static bool BME680_i2c_read_block(bme680_i2c_rp2_t *handler, uint8_t reg, uint8_t buffer_rx[], size_t size){
     uint8_t buffer_tx[1] = {reg};
-    return construct_i2c_read_data(handler->i2c_mod, handler->adr, buffer_tx, sizeof(buffer_tx), buffer_rx, size);
+    if(i2c_write_timeout_us(handler->i2c_mod->i2c_mod, handler->adr, buffer_tx, 1, true, BME680_i2c_timeout_us(handler, 1)) != 1){
+        return false;
+    }
+    int ret = i2c_read_timeout_us(handler->i2c_mod->i2c_mod, handler->adr, buffer_rx, size, false,
+                                  BME680_i2c_timeout_us(handler, size));
+    return ret == (int)size;
 }
 
 
@@ -86,6 +106,10 @@ bool BME680_i2c_set_settings(bme680_i2c_rp2_t *handler){
 bool BME680_i2c_init(bme680_i2c_rp2_t *handler){
     init_i2c_module(handler->i2c_mod);
     handler->init_done = false;
+    if(!BME680_i2c_read_id(handler, false)){
+        // the other address (SDO at GND: 0x76, at VDDIO: 0x77), boards differ
+        handler->adr = (handler->adr == BME680_I2C_ADR_HIGH) ? BME680_I2C_ADR_LOW : BME680_I2C_ADR_HIGH;
+    }
     if(BME680_i2c_read_id(handler, false) && BME680_i2c_soft_reset(handler) && BME680_i2c_read_id(handler, false)){
         handler->init_done = BME680_i2c_read_calibration(handler) && BME680_i2c_set_settings(handler);
     }
@@ -103,8 +127,13 @@ uint16_t BME680_i2c_get_measurement_duration_ms(bme680_i2c_rp2_t *handler){
 
 
 bool BME680_i2c_start_measurement(bme680_i2c_rp2_t *handler){
-    uint8_t data = ((handler->os_temp & 0x07) << 5) | ((handler->os_pres & 0x07) << 2) | BME680_MODE_FORCED;
-    return BME680_i2c_write_byte(handler, BME680_REG_CTRL_MEAS, data);
+    // ctrl_hum and ctrl_meas in one transfer (pairs of register and data): the oversampling of the humidity is only taken
+    // with the following write of ctrl_meas, so it is set again with each start
+    uint8_t buffer_tx[4] = {
+        BME680_REG_CTRL_HUM, (uint8_t)(handler->os_hum & 0x07),
+        BME680_REG_CTRL_MEAS, (uint8_t)(((handler->os_temp & 0x07) << 5) | ((handler->os_pres & 0x07) << 2) | BME680_MODE_FORCED)
+    };
+    return BME680_i2c_write_data(handler, buffer_tx, sizeof(buffer_tx));
 }
 
 

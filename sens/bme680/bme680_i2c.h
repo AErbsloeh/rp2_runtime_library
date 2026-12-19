@@ -9,8 +9,10 @@
 // More Informations from sensor: https://www.bosch-sensortec.com/products/environmental-sensors/gas-sensors/bme680/
 // (datasheet BST-BME680-DS001). Temperature, pressure, humidity and the resistance of the gas sensor (with heater) are
 // measured in forced mode: BME680_i2c_start_measurement() starts one measurement, the data are ready after
-// BME680_i2c_get_measurement_duration_ms(). The raw values (bme680_raw_t) can be compensated on the device
-// (bme680_compensation.h) or on the host with the calibration data (calib_raw).
+// BME680_i2c_get_measurement_duration_ms() (oversampling 1x without gas: 9 ms, the gas measurement adds the heating
+// duration). Start, status and data read use no sleep, so they can be called in a timer interrupt (e.g. read the
+// result of the last measurement and start the next one in each period). The raw values (bme680_raw_t) can be
+// compensated on the device (bme680_compensation.h) or on the host with the calibration data (calib_raw).
 // --------------- DEFINITION ---------------
 #define BME680_I2C_ADR_LOW      0x76    // SDO at GND
 #define BME680_I2C_ADR_HIGH     0x77    // SDO at VDDIO (default of many breakout boards)
@@ -145,7 +147,8 @@ bool BME680_i2c_read_id(bme680_i2c_rp2_t *handler, bool print_id);
 bool BME680_i2c_soft_reset(bme680_i2c_rp2_t *handler);
 
 
-/*! \brief Function for initialisation of the BME680 from Bosch (reset, calibration data and settings)
+/*! \brief Function for initialisation of the BME680 from Bosch (reset, calibration data and settings). If the sensor does
+*   not answer on handler->adr, the other address (0x76 / 0x77) is tried and stored in handler->adr
 *   \param  handler     Handler for setting the device
 *   \return             Boolean if init is done
 */
