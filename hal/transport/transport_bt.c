@@ -1,5 +1,7 @@
 #include "hal/transport/transport.h"
+#include "hal/transport/transport_cyw43.h"
 #include "hal/bt_spp/bl_spp.h"
+#include "transport_bt_config.h"
 #include "pico/stdio_usb.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +25,35 @@
 
 #ifndef TRANSPORT_BT_USB_WAIT_MS
 #define TRANSPORT_BT_USB_WAIT_MS 0
+#endif
+
+// Pins and PIO clock of the CYW43 (hal/transport/transport_cyw43.h), default: reference design (Pico W, Pico 2 W, RM2)
+#ifndef TRANSPORT_BT_GPIO_REG_ON
+#define TRANSPORT_BT_GPIO_REG_ON TRANSPORT_CYW43_DEFAULT_GPIO_REG_ON
+#endif
+#ifndef TRANSPORT_BT_GPIO_DATA
+#define TRANSPORT_BT_GPIO_DATA TRANSPORT_CYW43_DEFAULT_GPIO_DATA  // one data pin (DIO) for DATA_OUT, DATA_IN and HOST_WAKE
+#endif
+#ifndef TRANSPORT_BT_GPIO_DATA_OUT
+#define TRANSPORT_BT_GPIO_DATA_OUT TRANSPORT_BT_GPIO_DATA
+#endif
+#ifndef TRANSPORT_BT_GPIO_DATA_IN
+#define TRANSPORT_BT_GPIO_DATA_IN TRANSPORT_BT_GPIO_DATA
+#endif
+#ifndef TRANSPORT_BT_GPIO_HOST_WAKE
+#define TRANSPORT_BT_GPIO_HOST_WAKE TRANSPORT_BT_GPIO_DATA
+#endif
+#ifndef TRANSPORT_BT_GPIO_CLOCK
+#define TRANSPORT_BT_GPIO_CLOCK TRANSPORT_CYW43_DEFAULT_GPIO_CLOCK
+#endif
+#ifndef TRANSPORT_BT_GPIO_CS
+#define TRANSPORT_BT_GPIO_CS TRANSPORT_CYW43_DEFAULT_GPIO_CS
+#endif
+#ifndef TRANSPORT_BT_PIO_CLOCK_DIV_INT
+#define TRANSPORT_BT_PIO_CLOCK_DIV_INT TRANSPORT_CYW43_DEFAULT_PIO_CLOCK_DIV_INT
+#endif
+#ifndef TRANSPORT_BT_PIO_CLOCK_DIV_FRAC8
+#define TRANSPORT_BT_PIO_CLOCK_DIV_FRAC8 TRANSPORT_CYW43_DEFAULT_PIO_CLOCK_DIV_FRAC8
 #endif
 
 static uint8_t rx_queue[TRANSPORT_BT_RX_QUEUE_SIZE];
@@ -113,6 +144,20 @@ bool transport_init(transport_rx_buffer_t *rx_buffer)
 
     spp_handler.on_receive = bt_receive_callback;
     spp_handler.on_receive_context = rx_buffer;
+
+    const transport_cyw43_config_t cyw43_config = {
+        .reg_on = TRANSPORT_BT_GPIO_REG_ON,
+        .data_out = TRANSPORT_BT_GPIO_DATA_OUT,
+        .data_in = TRANSPORT_BT_GPIO_DATA_IN,
+        .host_wake = TRANSPORT_BT_GPIO_HOST_WAKE,
+        .clock = TRANSPORT_BT_GPIO_CLOCK,
+        .cs = TRANSPORT_BT_GPIO_CS,
+        .clock_div_int = TRANSPORT_BT_PIO_CLOCK_DIV_INT,
+        .clock_div_frac8 = TRANSPORT_BT_PIO_CLOCK_DIV_FRAC8,
+    };
+    if (!transport_cyw43_configure(&cyw43_config)) {
+        return false;
+    }
 
     return btstack_spp_init(&spp_handler);
 }

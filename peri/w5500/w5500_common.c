@@ -60,9 +60,11 @@ static void w5500_reset(w5500_t *dev){
 }
 
 
-/* Gives the buffer memory to the used socket (packet_size), with DHCP socket 1 gets 2 kB, the other sockets get none */
+/* Gives the buffer memory to the used socket (packet_size), with DHCP socket 1 gets 2 kB, with discovery socket 2 gets 1 kB,
+   the other sockets get none */
 static bool w5500_set_buffers(w5500_t *dev){
-    uint16_t size_max = dev->use_dhcp ? W5500_PACKET_SIZE_DHCP_MAX : W5500_PACKET_SIZE_MAX;
+    bool use_discovery = dev->discovery_port != 0 && dev->discovery_answer != NULL;
+    uint16_t size_max = (dev->use_dhcp || use_discovery) ? W5500_PACKET_SIZE_DHCP_MAX : W5500_PACKET_SIZE_MAX;
     if(dev->packet_size == 0 || dev->packet_size > size_max){
         dev->packet_size = size_max;
     }
@@ -73,7 +75,14 @@ static bool w5500_set_buffers(w5500_t *dev){
     bool ok = true;
     for(uint8_t sock = 0; sock < W5500_NUM_SOCKETS; sock++){
         uint8_t block = (uint8_t)(1 + 4 * sock);
-        uint8_t value = (sock == W5500_SOCKET) ? (uint8_t)size_kb : ((sock == 1 && dev->use_dhcp) ? 2 : 0);
+        uint8_t value = 0;
+        if(sock == W5500_SOCKET){
+            value = (uint8_t)size_kb;
+        } else if(sock == 1 && dev->use_dhcp){
+            value = 2;
+        } else if(sock == 2 && use_discovery){
+            value = 1;
+        }
         w5500_write8(dev, block, W5500_Sn_RXBUF_SIZE, value);
         w5500_write8(dev, block, W5500_Sn_TXBUF_SIZE, value);
         ok &= w5500_read8(dev, block, W5500_Sn_RXBUF_SIZE) == value && w5500_read8(dev, block, W5500_Sn_TXBUF_SIZE) == value;
@@ -181,6 +190,9 @@ void w5500_priv_maintain(w5500_t *dev){
     w5500_priv_update_link(dev);
     if(dev->use_dhcp){
         w5500_priv_dhcp_step(dev);
+    }
+    if(dev->discovery_port != 0 && dev->discovery_answer != NULL){
+        w5500_priv_discovery_step(dev);
     }
 }
 

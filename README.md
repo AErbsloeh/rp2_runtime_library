@@ -21,11 +21,12 @@ Enjoy. If you have questions and suggestions, please create an issue or contact 
 - [x] Timer interrupt
 - [x] Setting of the system clock
 - [x] CRC helper functions
-- [x] Transport layer for USB, WiFi (TCP), Bluetooth Classic SPP and Ethernet with the W5500 (TCP or UDP) (`hal_transport_usb`, `hal_transport_wifi`, `hal_transport_bt`, `hal_transport_eth_tcp`, `hal_transport_eth_udp`, configuration in `transport_eth_config.h` of the application)
+- [x] Transport layer for USB, WiFi (TCP), Bluetooth Classic SPP and Ethernet with the W5500 (TCP or UDP) (`hal_transport_usb`, `hal_transport_wifi`, `hal_transport_bt`, `hal_transport_eth_tcp`, `hal_transport_eth_udp`, configuration in `transport_wifi_config.h`, `transport_bt_config.h` or `transport_eth_config.h` of the application: if the program links the transport and its folder has no such file, CMake copies the template of `hal/transport/config` there, an existing file is never overwritten) Ethernet and WiFi answer the discovery of the host (UDP broadcast, `hal/transport/transport_discovery.h`)
 - [x] LED control
 - [x] Pulse Width Modulation
 - [x] Timer
 - [x] Bluetooth Classic SPP for Pico (2) W and Raspberry Pi Radio Module 2
+- [x] Pins and PIO clock of the radio chip CYW43439 (WiFi and Bluetooth) at runtime from the config header of the application (`TRANSPORT_WIFI_GPIO_*` in `transport_wifi_config.h`, `TRANSPORT_BT_GPIO_*` in `transport_bt_config.h`, `hal/transport/transport_cyw43.h`, pico SDK 2.1 or newer). Default: Pico W, Pico 2 W and Radio Module 2 (REG_ON 23, DATA 24, CLOCK 29, CS 25). A board without own CYW43 (e.g. `pico`, `pico2` with the Radio Module 2) sets `PICO_CYW43_SUPPORTED` to 1 before `pico_sdk_init()`
 - [x] Wifi with different data packets like UDP
 - [x] LED control of WS2812b (using PIO)
 - [x] Clock Generator with GPIO output (using PIO)
