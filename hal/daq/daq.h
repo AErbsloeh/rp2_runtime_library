@@ -16,6 +16,7 @@
 #define DAQ_TYPE_FEATURE        0x03
 #define DAQ_TYPE_EVENT          0x04
 #define DAQ_TYPE_CLASS          0x05
+#define DAQ_TYPE_SYSTEM         0x06
 
 
 /*! \brief Data structure for DAQ sampling data packet
@@ -36,6 +37,7 @@
                             DAQ_TYPE_FEATURE:       Features of a window (e.g. mean or RMS), one value or vector for each window
                             DAQ_TYPE_EVENT:         Irregular events (e.g. threshold or spike detection), the timestamp is the information
                             DAQ_TYPE_CLASS:         Classification result (label) of a window
+                            DAQ_TYPE_SYSTEM:        State of the system (e.g. state, clock, pins, temperature), slow and with its own timer
     \param new_data         Flag to indicate if a complete block waits for being sent
     \param send_offset      Number of bytes of the current packet which are already written (a packet which could only be written partly is continued with the next send), start with 0
     \param buffer           Pointer to the buffer of the stream, used by all modes (DAQ_MODE_SAMPLE: one sample, DAQ_MODE_BUFFER: one block
