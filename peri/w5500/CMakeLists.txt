@@ -5,6 +5,7 @@ add_library(peri_w5500_common INTERFACE)
 target_sources(peri_w5500_common INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/w5500_common.c
     ${CMAKE_CURRENT_SOURCE_DIR}/w5500_dhcp.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/w5500_discovery.c
 )
 target_link_libraries(peri_w5500_common INTERFACE
     pico_stdlib

@@ -1,6 +1,11 @@
 #include "hal/transport/transport.h"
 #include "hal/wifi/wifi_tcp.h"
 #include "transport_wifi_config.h"
+#include "hal/transport/transport_cyw43.h"
+#include "hal/transport/transport_discovery.h"
+#include "lwip/netif.h"
+#include "lwip/pbuf.h"
+#include "lwip/udp.h"
 #include "pico/stdio_usb.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +17,40 @@
 
 #ifndef TRANSPORT_WIFI_USB_WAIT_MS
 #define TRANSPORT_WIFI_USB_WAIT_MS 8000
+#endif
+
+// Port of the discovery responder (hal/transport/transport_discovery.h), 0: off
+#ifndef TRANSPORT_WIFI_DISCOVERY_PORT
+#define TRANSPORT_WIFI_DISCOVERY_PORT TRANSPORT_DISCOVERY_DEFAULT_PORT
+#endif
+
+// Pins and PIO clock of the CYW43 (hal/transport/transport_cyw43.h), default: reference design (Pico W, Pico 2 W, RM2)
+#ifndef TRANSPORT_WIFI_GPIO_REG_ON
+#define TRANSPORT_WIFI_GPIO_REG_ON TRANSPORT_CYW43_DEFAULT_GPIO_REG_ON
+#endif
+#ifndef TRANSPORT_WIFI_GPIO_DATA
+#define TRANSPORT_WIFI_GPIO_DATA TRANSPORT_CYW43_DEFAULT_GPIO_DATA  // one data pin (DIO) for DATA_OUT, DATA_IN and HOST_WAKE
+#endif
+#ifndef TRANSPORT_WIFI_GPIO_DATA_OUT
+#define TRANSPORT_WIFI_GPIO_DATA_OUT TRANSPORT_WIFI_GPIO_DATA
+#endif
+#ifndef TRANSPORT_WIFI_GPIO_DATA_IN
+#define TRANSPORT_WIFI_GPIO_DATA_IN TRANSPORT_WIFI_GPIO_DATA
+#endif
+#ifndef TRANSPORT_WIFI_GPIO_HOST_WAKE
+#define TRANSPORT_WIFI_GPIO_HOST_WAKE TRANSPORT_WIFI_GPIO_DATA
+#endif
+#ifndef TRANSPORT_WIFI_GPIO_CLOCK
+#define TRANSPORT_WIFI_GPIO_CLOCK TRANSPORT_CYW43_DEFAULT_GPIO_CLOCK
+#endif
+#ifndef TRANSPORT_WIFI_GPIO_CS
+#define TRANSPORT_WIFI_GPIO_CS TRANSPORT_CYW43_DEFAULT_GPIO_CS
+#endif
+#ifndef TRANSPORT_WIFI_PIO_CLOCK_DIV_INT
+#define TRANSPORT_WIFI_PIO_CLOCK_DIV_INT TRANSPORT_CYW43_DEFAULT_PIO_CLOCK_DIV_INT
+#endif
+#ifndef TRANSPORT_WIFI_PIO_CLOCK_DIV_FRAC8
+#define TRANSPORT_WIFI_PIO_CLOCK_DIV_FRAC8 TRANSPORT_CYW43_DEFAULT_PIO_CLOCK_DIV_FRAC8
 #endif
 
 #define RX_QUEUE_SIZE (((TRANSPORT_WIFI_RX_QUEUE_SIZE) > (TCP_MSS)) ? (TRANSPORT_WIFI_RX_QUEUE_SIZE) : ((TCP_MSS) + 1))
@@ -75,6 +114,53 @@ static void wifi_receive_callback(void *context, const uint8_t *data, size_t len
     }
 }
 
+#if TRANSPORT_WIFI_DISCOVERY_PORT
+/* Answers the discovery request of the host (lwIP callback, called by cyw43_arch_poll in wifi_handler_poll) */
+static void discovery_receive_callback(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port)
+{
+    (void)arg;
+    if (p == NULL) {
+        return;
+    }
+    uint8_t request[32];
+    u16_t length = pbuf_copy_partial(p, request, sizeof(request), 0);
+    pbuf_free(p);
+    if (!transport_discovery_is_request(request, length) || netif_list == NULL) {
+        return;
+    }
+    const ip4_addr_t *ip_netif = netif_ip4_addr(netif_list);
+    uint32_t ip_value = ip4_addr_get_u32(ip_netif);     // network byte order
+    const uint8_t *ip_bytes = (const uint8_t *)&ip_value;
+    uint8_t ip[4] = {ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]};
+    char answer[TRANSPORT_DISCOVERY_ANSWER_MAX];
+    size_t length_answer = transport_discovery_build(answer, sizeof(answer), "tcp", "wifi", ip, wifi_handler.port,
+                                                     netif_list->hwaddr, wifi_handler.hostname);
+    if (length_answer == 0) {
+        return;
+    }
+    struct pbuf *reply = pbuf_alloc(PBUF_TRANSPORT, (u16_t)length_answer, PBUF_RAM);
+    if (reply == NULL) {
+        return;
+    }
+    memcpy(reply->payload, answer, length_answer);
+    udp_sendto(pcb, reply, addr, port);
+    pbuf_free(reply);
+}
+
+static void discovery_start(void)
+{
+    struct udp_pcb *pcb = udp_new();
+    if (pcb == NULL) {
+        return;
+    }
+    if (udp_bind(pcb, IP_ADDR_ANY, TRANSPORT_WIFI_DISCOVERY_PORT) != ERR_OK) {
+        udp_remove(pcb);
+        return;
+    }
+    udp_recv(pcb, discovery_receive_callback, NULL);
+}
+#endif
+
 static void transport_push_rx_byte(transport_rx_buffer_t *rx_buffer, uint8_t byte)
 {
     rx_buffer->data[rx_buffer->position] = (char)byte;
@@ -117,7 +203,27 @@ bool transport_init(transport_rx_buffer_t *rx_buffer)
     wifi_handler.on_receive_space = wifi_space_callback;
     wifi_handler.on_receive_context = rx_buffer;
 
+    const transport_cyw43_config_t cyw43_config = {
+        .reg_on = TRANSPORT_WIFI_GPIO_REG_ON,
+        .data_out = TRANSPORT_WIFI_GPIO_DATA_OUT,
+        .data_in = TRANSPORT_WIFI_GPIO_DATA_IN,
+        .host_wake = TRANSPORT_WIFI_GPIO_HOST_WAKE,
+        .clock = TRANSPORT_WIFI_GPIO_CLOCK,
+        .cs = TRANSPORT_WIFI_GPIO_CS,
+        .clock_div_int = TRANSPORT_WIFI_PIO_CLOCK_DIV_INT,
+        .clock_div_frac8 = TRANSPORT_WIFI_PIO_CLOCK_DIV_FRAC8,
+    };
+    if (!transport_cyw43_configure(&cyw43_config)) {
+        fflush(stdout);
+        return false;
+    }
+
     bool ok = wifi_handler_init(&wifi_handler);
+#if TRANSPORT_WIFI_DISCOVERY_PORT
+    if (ok) {
+        discovery_start();
+    }
+#endif
     fflush(stdout);
     return ok;
 }

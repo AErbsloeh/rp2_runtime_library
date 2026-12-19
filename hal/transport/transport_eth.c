@@ -1,8 +1,9 @@
 #include "hal/transport/transport.h"
 #if defined(__has_include) && !__has_include("transport_eth_config.h")
-    #error "transport_eth_config.h is missing: the application has to provide it (pins, network, port), see rp2_runtime_example/0_firmware"
+    #error "transport_eth_config.h is missing: run CMake again, it copies the template of hal/transport/config into the folder of the program"
 #endif
 #include "transport_eth_config.h"
+#include "hal/transport/transport_discovery.h"
 #include "pico/stdio_usb.h"
 #include "pico/unique_id.h"
 #include <stdio.h>
@@ -42,6 +43,11 @@
 #define TRANSPORT_ETH_MAC_FROM_BOARD_ID false
 #endif
 
+// Port of the discovery responder (hal/transport/transport_discovery.h), 0: off. With it the W5500 gives at most 8 kB to the data
+#ifndef TRANSPORT_ETH_DISCOVERY_PORT
+#define TRANSPORT_ETH_DISCOVERY_PORT TRANSPORT_DISCOVERY_DEFAULT_PORT
+#endif
+
 // UDP: largest datagram, which fits into one Ethernet frame (1500 bytes - IP header - UDP header)
 #define UDP_DATAGRAM_MAX    1472
 #define RX_CHUNK_SIZE       512
@@ -68,6 +74,16 @@ static spi_rp2_t eth_spi = {
     .init_done = false
 };
 
+/* Answer to the discovery request of the host (called by the W5500 driver for each datagram of the discovery port) */
+static size_t eth_discovery_answer(w5500_t *dev, const uint8_t *request, size_t length, char *answer, size_t size)
+{
+    if (!transport_discovery_is_request(request, length)) {
+        return 0;
+    }
+    return transport_discovery_build(answer, size, TRANSPORT_ETH_USE_UDP ? "udp" : "tcp", "eth", dev->ip, dev->port,
+                                     dev->mac, dev->hostname);
+}
+
 static w5500_t eth = {
     .spi = &eth_spi,
     .gpio_csn = TRANSPORT_ETH_PIN_CSN,
@@ -80,7 +96,9 @@ static w5500_t eth = {
     .port = TRANSPORT_ETH_PORT,
     .packet_size = TRANSPORT_ETH_PACKET_SIZE,
     .use_dhcp = TRANSPORT_ETH_USE_DHCP,
-    .hostname = TRANSPORT_ETH_HOSTNAME
+    .hostname = TRANSPORT_ETH_HOSTNAME,
+    .discovery_port = TRANSPORT_ETH_DISCOVERY_PORT,
+    .discovery_answer = (TRANSPORT_ETH_DISCOVERY_PORT != 0) ? eth_discovery_answer : NULL
 };
 
 

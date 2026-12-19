@@ -9,12 +9,13 @@
 // More informations on: https://docs.wiznet.io/Product/Chip/Ethernet/W5500 (datasheet, register map)
 // Usage: include either peri/w5500/w5500_tcp.h (TCP server) or peri/w5500/w5500_udp.h (UDP) and link peri_w5500_tcp
 // or peri_w5500_udp. This header only holds the definitions both have in common.
-// The driver uses one hardware socket (socket 0) with the whole buffer memory of the W5500 (up to 16 kB per direction).
+// The driver uses one hardware socket (socket 0) for the data with the whole buffer memory of the W5500 (up to 16 kB per direction),
+// with DHCP socket 1 (2 kB) and with the discovery responder socket 2 (1 kB), then the data gets at most 8 kB.
 // SPI: mode 0 or 3, MSB first, up to 33 MHz (with short wires).
 // ================================= DEFINITIONS =================================
 #define W5500_GPIO_UNUSED           255
 #define W5500_PACKET_SIZE_MAX       16384   // Buffer memory of the W5500 per direction (bytes)
-#define W5500_PACKET_SIZE_DHCP_MAX  8192    // With DHCP, socket 1 needs 2 kB of the buffer memory
+#define W5500_PACKET_SIZE_DHCP_MAX  8192    // With DHCP (socket 1: 2 kB) or discovery (socket 2: 1 kB) at most 8 kB for the data
 #ifndef W5500_DHCP_TIMEOUT_MS
 #define W5500_DHCP_TIMEOUT_MS       6000    // Waiting time for link and DHCP lease, after it the configured values are used
 #endif
@@ -43,6 +44,10 @@
 *                       W5500_DHCP_TIMEOUT_MS, without answer it uses the configured values and tries again in the background.
 *                       The lease is renewed by the poll function. After a lost link (other cable / network), DHCP starts again.
 * \param hostname       Name of the device for the DHCP server, e.g. shown in the device list of the router (NULL: "w5500")
+* \param discovery_port Port of the discovery responder (socket 2, UDP, also receives broadcasts), 0: off. With it, packet_size
+*                       is at most 8192 (like with DHCP)
+* \param discovery_answer Function which gets each datagram of the discovery port and writes the answer (returns its length,
+*                       0: no answer), the driver sends it to the sender. Called by the poll functions. NULL: off
 *
 * State (written by the driver, read only for the user):
 * \param init_done      Boolean if the initialization is done
@@ -56,7 +61,9 @@
 * \param dhcp_lease_s   Duration of the DHCP lease in seconds
 * \param rx_pending     Internal: data is left in the RX buffer (INTn only signals new data)
 */
-typedef struct {
+typedef struct w5500_s w5500_t;
+
+struct w5500_s {
     spi_rp2_t *spi;
     uint8_t gpio_csn;
     uint8_t gpio_rstn;
@@ -69,6 +76,8 @@ typedef struct {
     uint16_t packet_size;
     bool use_dhcp;
     const char *hostname;
+    uint16_t discovery_port;
+    size_t (*discovery_answer)(w5500_t *dev, const uint8_t *request, size_t length, char *answer, size_t size);
     // Feedback values
     bool init_done;
     bool link_up;
@@ -80,7 +89,7 @@ typedef struct {
     bool dhcp_bound;
     uint32_t dhcp_lease_s;
     bool rx_pending;
-} w5500_t;
+};
 
 
 // ================================= FUNCTIONS =================================

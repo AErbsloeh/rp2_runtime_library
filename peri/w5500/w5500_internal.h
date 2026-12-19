@@ -95,6 +95,10 @@ void w5500_priv_dhcp_prepare(w5500_t *dev);
 bool w5500_priv_dhcp_start(w5500_t *dev);
 void w5500_priv_dhcp_step(w5500_t *dev);
 
+/* Discovery responder on socket 2 (w5500_discovery.c): answers the datagrams of dev->discovery_port (without blocking,
+   checked every 50 ms) */
+void w5500_priv_discovery_step(w5500_t *dev);
+
 /* Socket: state, command (waits until the W5500 has taken it), open, close */
 uint8_t w5500_priv_status(w5500_t *dev);
 bool w5500_priv_command(w5500_t *dev, uint8_t command);
