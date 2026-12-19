@@ -60,6 +60,7 @@ Enjoy. If you have questions and suggestions, please create an issue or contact 
 
 ## Sensor Libraries
 - [x] Environment Sensor: SHT21
+- [x] Environment Sensor with gas sensor: BME680 (I2C, raw values and compensation as integer, `sens_bme680_i2c`)
 - [x] Accelerator: ADXL345
 - [x] Accelerator and Gyroscope: BMI270
 - [x] Light: VEML7700
