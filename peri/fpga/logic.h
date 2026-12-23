@@ -47,12 +47,12 @@ bool fpga_logic_reset_cycle(fpga_logic_t *config, uint8_t num_iterations);
 
 /*! \brief Function for sending data/command to FPGA (without reading)
 * \param config             Pointer to FPGA configuration using SPI
-* \param data               uint8_t data array with content to send
+* \param data_tx            uint8_t data array with content to send
 * \param data_rx            uint8_t data array with content received
 * \param length             size_t with length of the data array for transmission
 * \return                   Boolean with transmission is done successfully
 */
-bool fpga_logic_send_data(fpga_logic_t *config, uint8_t *data, uint8_t *data_rx, size_t length);
+bool fpga_logic_send_data(fpga_logic_t *config, uint8_t *data_tx, uint8_t *data_rx, size_t length);
 
 
 #endif

@@ -42,9 +42,9 @@ bool fpga_logic_reset_cycle(fpga_logic_t *config, uint8_t num_iterations){
 }
 
 
-bool fpga_logic_send_data(fpga_logic_t *config, uint8_t *data, uint8_t *data_rx, size_t length){
+bool fpga_logic_send_data(fpga_logic_t *config, uint8_t *data_tx, uint8_t *data_rx, size_t length){
     gpio_put(config->gpio_csn, false);
-    int status = spi_write_read_blocking(config->spi->spi_mod, data, data_rx, length);
+    int status = spi_write_read_blocking(config->spi->spi_mod, data_tx, data_rx, length);
     gpio_put(config->gpio_csn, true);
     return status > 0;
 }
