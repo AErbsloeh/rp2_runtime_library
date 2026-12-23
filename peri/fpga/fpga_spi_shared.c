@@ -42,9 +42,9 @@ void fpga_spi_shared_detach(fpga_spi_shared_t *bus){
 }
 
 
-bool fpga_spi_shared_transfer(fpga_spi_shared_t *bus, uint8_t *data_tx, uint8_t *data_rx){
+bool fpga_spi_shared_transfer(fpga_spi_shared_t *bus, uint8_t *data_tx, uint8_t *data_rx, size_t length){
     if(!fpga_spi_shared_attach(bus)){
         return false;
     }
-    return fpga_logic_send_data(bus->logic, data_tx, data_rx);
+    return fpga_logic_send_data(bus->logic, data_tx, data_rx, length);
 }

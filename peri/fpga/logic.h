@@ -8,15 +8,13 @@
 
 /*! \brief Struct fon configuring the Logic/System programmed on Field Programmable Gate Array using a SPI interface
 * \param spi            Pointer on HAL SPI
-* \param number_bytes   size_t with number of bytes for transmission
 * \param gpio_csn       Integer with GPIO number of the Chip Select Line
-* \param gpio_rstn      Integer with GPIO number of the Reset Line
+* \param gpio_rstn      Integer with GPIO number of the Logic Reset Line
 * \param gpio_rdy       Integer with GPIO number of Ready Line
 * \param init_done      Boolean with state of the module initialization
 */
 typedef struct {
     spi_rp2_t *spi;
-    size_t number_bytes;
     uint8_t gpio_csn;
     uint8_t gpio_rstn;
     uint8_t gpio_rdy;
@@ -50,11 +48,11 @@ bool fpga_logic_reset_cycle(fpga_logic_t *config, uint8_t num_iterations);
 /*! \brief Function for sending data/command to FPGA (without reading)
 * \param config             Pointer to FPGA configuration using SPI
 * \param data               uint8_t data array with content to send
-* \param length             Length of byte data array
-' \param data_rx            uint8_t data array with content received
+* \param data_rx            uint8_t data array with content received
+* \param length             size_t with length of the data array for transmission
 * \return                   Boolean with transmission is done successfully
 */
-bool fpga_logic_send_data(fpga_logic_t *config, uint8_t *data, uint8_t *data_rx);
+bool fpga_logic_send_data(fpga_logic_t *config, uint8_t *data, uint8_t *data_rx, size_t length);
 
 
 #endif

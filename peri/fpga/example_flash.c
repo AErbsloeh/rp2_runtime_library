@@ -38,7 +38,6 @@ int main(){
     };
     fpga_logic_t fpga_env5 = {
         .spi = &spi_flash_env5,
-        .number_bytes = 3,
         .gpio_csn = 5,
         .gpio_rstn = 6,
         .gpio_rdy = 7,
@@ -151,7 +150,7 @@ int main(){
         toggle_state_default_led();
         sleep_ms(1000);
 
-        /*fpga_spi_shared_transfer(&fpga_bus, data_toggle_led, data_rx0);    
+        /*fpga_spi_shared_transfer(&fpga_bus, data_toggle_led, data_rx0, sizeof(data_rx0));    
         state = !state;
         cnt++;
         if(cnt >= 200){

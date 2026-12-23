@@ -48,11 +48,12 @@ void fpga_spi_shared_detach(fpga_spi_shared_t *bus);
 
 /*! \brief Function for sending and receiving data to the FPGA logic (attaches the bus if necessary)
 * \param bus            Pointer to the shared bus handler
-* \param data_tx        Data array (uint8_t) for sending data, length of logic->number_bytes
-* \param data_rx        Data array (uint8_t) for getting data, length of logic->number_bytes
+* \param data_tx        Data array (uint8_t) for sending data
+* \param data_rx        Data array (uint8_t) for getting data
+* \param length         size_t with length of both data arrays for transmission
 * \return               Bool if the transmission was done, false if the bus is not available
 */
-bool fpga_spi_shared_transfer(fpga_spi_shared_t *bus, uint8_t *data_tx, uint8_t *data_rx);
+bool fpga_spi_shared_transfer(fpga_spi_shared_t *bus, uint8_t *data_tx, uint8_t *data_rx, size_t length);
 
 
 #endif
