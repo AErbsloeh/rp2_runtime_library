@@ -10,14 +10,12 @@
 * \param spi            Pointer on HAL SPI
 * \param gpio_csn       Integer with GPIO number of the Chip Select Line
 * \param gpio_rstn      Integer with GPIO number of the Logic Reset Line
-* \param gpio_rdy       Integer with GPIO number of Ready Line
 * \param init_done      Boolean with state of the module initialization
 */
 typedef struct {
     spi_rp2_t *spi;
     uint8_t gpio_csn;
     uint8_t gpio_rstn;
-    uint8_t gpio_rdy;
     bool init_done;
 } fpga_logic_t;
 

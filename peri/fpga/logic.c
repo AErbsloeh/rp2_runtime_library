@@ -16,10 +16,6 @@ bool fpga_logic_init(fpga_logic_t *config){
     gpio_set_dir(config->gpio_rstn, GPIO_OUT);
     gpio_put(config->gpio_rstn, false);
 
-    gpio_init(config->gpio_rdy);
-    gpio_set_dir(config->gpio_rdy, GPIO_IN);
-    gpio_pull_up(config->gpio_rdy);
-
     config->init_done = true;
     return true;
 }
